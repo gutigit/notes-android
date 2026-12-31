@@ -272,7 +272,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
       return;
     }
     const handleUnload = () => {
