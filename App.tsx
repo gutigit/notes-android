@@ -1,20 +1,24 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+// App.tsx
+import React from 'react';
+import { SafeAreaView, StyleSheet, Text } from 'react-native';
 
-export default function App() {
-  return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+export default function App(): React.ReactElement {
+  return React.createElement(
+    SafeAreaView,
+    { style: styles.root },
+    React.createElement(Text, { style: styles.label }, 'Notes Android')
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  label: {
+    color: '#ffffff',
+    fontSize: 18,
   },
 });
