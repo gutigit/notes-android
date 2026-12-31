@@ -1,7 +1,7 @@
 // App.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SafeAreaView, ScrollView, StatusBar, View } from 'react-native';
+import { Platform, ScrollView, StatusBar, View } from 'react-native';
 import { Block, Note, SheetIndexItem } from './src/model';
 import {
   NewBlockKind,
@@ -635,8 +635,8 @@ export default function App(): React.ReactElement {
 
 
   return h(
-    SafeAreaView,
-    { style: { flex: 1, backgroundColor: '#0b0e14' } },
+    View,
+    { style: { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0, flex: 1, backgroundColor: '#0b0e14' } },
     h(StatusBar, { barStyle: 'light-content' }),
     renderTopBar({
       openMenu,
