@@ -25,8 +25,6 @@ import {
 import {
   SheetFileBinding,
   buildSheetFileName,
-  changeSafFolder,
-  loadSafFolderUri,
   loadFileBindings,
   loadNotes,
   loadSheetIndexCache,
@@ -384,38 +382,19 @@ export default function App(): React.ReactElement {
     if (!currentNote) {
       return;
     }
-    const targetName = buildSheetFileName(currentNote);
-    const safUri = await loadSafFolderUri();
-    const whereText = safUri ? `SAF: ${safUri}` : "No SAF folder (will ask folder or save as local)";
-    setConfirmModal({
-      visible: true,
-      title: "Save sheet",
-      message: `File: ${targetName}\nTarget: ${whereText}`,
-      confirmLabel: safUri ? "Save" : "Pick folder & Save",
-      cancelLabel: "Cancel",
-      onCancel: () => setConfirmModal((prev) => ({ ...prev, visible: false })),
-      onConfirm: () => {
-        setConfirmModal((prev) => ({ ...prev, visible: false }));
-        void (async () => {
-          if (!safUri) {
-            await changeSafFolder();
-          }
-          flushNotesNow(notesRef.current);
-          const outcome = await performSaveSheet(currentNote);
-          if (!outcome.saved) {
-            return;
-          }
-          if (outcome.binding) {
-            setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
-          }
-          if (outcome.indexItem) {
-            const nextItem = outcome.indexItem;
-            setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
-          }
-          setDirty(false);
-        })();
-      },
-    });
+    flushNotesNow(notesRef.current);
+    const outcome = await performSaveSheet(currentNote);
+    if (!outcome.saved) {
+      return;
+    }
+    if (outcome.binding) {
+      setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
+    }
+    if (outcome.indexItem) {
+      const nextItem = outcome.indexItem;
+      setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
+    }
+    setDirty(false);
   }, [currentNote, flushNotesNow]);
 
   const handleOpenOverview = useCallback(async () => {

@@ -297,6 +297,9 @@ export async function changeSafFolder(): Promise<string | null> {
   }
 }
 
+const FOLDER_PREFS_KEY = 'notes_editor_folder_prefs_v1';
+export type FolderPurpose = 'save' | 'backup' | 'txt' | 'md';
+
 export interface ExportFileOutcome {
   exported: boolean;
   fileName: string;
@@ -311,14 +314,52 @@ export interface BackupFolderOutcome {
   count: number;
 }
 
-async function pickTargetDirectory(): Promise<Directory | null> {
+function extractCleanFolderName(rawName: string | undefined, fallback: string): string {
+  if (!rawName || !rawName.trim()) {
+    return fallback;
+  }
+  let decoded = rawName.trim();
   try {
-    const prevUri = await loadSafFolderUri();
-    const dir = await Directory.pickDirectoryAsync(prevUri ?? undefined);
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Keep raw text if not URL-encoded
+  }
+  const afterColon = decoded.includes(':') ? decoded.slice(decoded.lastIndexOf(':') + 1) : decoded;
+  const tail = afterColon.includes('/') ? afterColon.slice(afterColon.lastIndexOf('/') + 1) : afterColon;
+  return sanitizeFileBaseName(tail, fallback);
+}
+
+async function loadFolderPrefs(): Promise<Partial<Record<FolderPurpose, string>>> {
+  const raw = await AsyncStorage.getItem(FOLDER_PREFS_KEY);
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Partial<Record<FolderPurpose, string>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveFolderPref(purpose: FolderPurpose, uri: string): Promise<void> {
+  const prefs = await loadFolderPrefs();
+  prefs[purpose] = uri;
+  await AsyncStorage.setItem(FOLDER_PREFS_KEY, JSON.stringify(prefs));
+  if (purpose === 'save') {
+    await AsyncStorage.setItem(SAF_FOLDER_STORAGE_KEY, JSON.stringify({ uri }));
+  }
+}
+
+async function pickDirectoryForPurpose(purpose: FolderPurpose): Promise<Directory | null> {
+  const prefs = await loadFolderPrefs();
+  const initialUri = prefs[purpose] ?? (purpose === 'save' ? await loadSafFolderUri() : null);
+  try {
+    const dir = await Directory.pickDirectoryAsync(initialUri ?? undefined);
     if (!dir || !dir.uri) {
       return null;
     }
-    await AsyncStorage.setItem(SAF_FOLDER_STORAGE_KEY, JSON.stringify({ uri: dir.uri }));
+    await saveFolderPref(purpose, dir.uri);
     return dir;
   } catch {
     return null;
@@ -343,44 +384,6 @@ async function writeFileInDirectory(
   const created = dir.createFile(fileName, mimeType);
   await created.write(content);
   return created;
-}
-
-async function writeSheetToStorage(
-  noteId: string,
-  fileName: string,
-  content: string
-): Promise<{ fileUri?: string; storageScope: StorageScope } | null> {
-  const bindings = await loadFileBindings();
-  const prev = bindings[noteId];
-
-  if (prev?.fileUri && prev.storageScope === 'saf') {
-    try {
-      const existingFile = new File(prev.fileUri);
-      await existingFile.write(content);
-      return { fileUri: existingFile.uri, storageScope: 'saf' };
-    } catch {
-      // Fallback to SAF folder or local document directory
-    }
-  }
-
-  const safUri = await loadSafFolderUri();
-  if (safUri) {
-    try {
-      const safDir = new Directory(safUri);
-      const saved = await writeFileInDirectory(safDir, fileName, 'application/json', content);
-      return { fileUri: saved.uri, storageScope: 'saf' };
-    } catch {
-      // Fallback to local document directory
-    }
-  }
-
-  try {
-    const localFile = new File(Paths.document, fileName);
-    await localFile.write(content);
-    return { fileUri: localFile.uri, storageScope: 'local' };
-  } catch {
-    return null;
-  }
 }
 
 export async function readSheetFromIndexItem(item: SheetIndexItem): Promise<Note | null> {
@@ -414,9 +417,16 @@ export async function readSheetFromIndexItem(item: SheetIndexItem): Promise<Note
 
 export async function saveSheetFile(note: Note): Promise<SaveSheetResult> {
   const fileName = buildSheetFileName(note);
+  const targetDir = await pickDirectoryForPurpose('save');
+  if (!targetDir) {
+    return { exported: false, fileName };
+  }
+
   const content = JSON.stringify([note], null, 2);
-  const target = await writeSheetToStorage(note.id, fileName, content);
-  if (!target) {
+  let savedFile: File;
+  try {
+    savedFile = await writeFileInDirectory(targetDir, fileName, 'application/json', content);
+  } catch {
     return { exported: false, fileName };
   }
 
@@ -426,13 +436,13 @@ export async function saveSheetFile(note: Note): Promise<SaveSheetResult> {
   const binding: SheetFileBinding = {
     noteId: note.id,
     fileName,
-    fileUri: target.fileUri,
-    storageScope: target.storageScope,
+    fileUri: savedFile.uri,
+    storageScope: 'saf',
     updatedAt: now,
   };
   await saveFileBinding(note.id, binding);
 
-  const indexItem = buildSheetIndexItem(note, fileName, now, target.storageScope);
+  const indexItem = buildSheetIndexItem(note, fileName, now, 'saf');
   await upsertSheetIndexItem(indexItem);
 
   return {
@@ -445,21 +455,20 @@ export async function saveSheetFile(note: Note): Promise<SaveSheetResult> {
 
 export async function backupFolderToSaf(notes: Note[]): Promise<BackupFolderOutcome> {
   const dateTag = formatDateSuffix(Date.now());
-  const sourceUri = await loadSafFolderUri();
+  const prefs = await loadFolderPrefs();
+  const sourceUri = prefs.save ?? (await loadSafFolderUri());
   let sourceName = 'Notes';
   if (sourceUri) {
     try {
       const srcDir = new Directory(sourceUri);
-      if (srcDir.name && srcDir.name.trim()) {
-        sourceName = sanitizeFileBaseName(srcDir.name.trim(), 'Notes');
-      }
+      sourceName = extractCleanFolderName(srcDir.name || srcDir.uri, 'Notes');
     } catch {
-      // Keep default folder name
+      sourceName = extractCleanFolderName(sourceUri, 'Notes');
     }
   }
 
   const backupFolderName = `${sourceName}-${dateTag}`;
-  const destRoot = await pickTargetDirectory();
+  const destRoot = await pickDirectoryForPurpose('backup');
   if (!destRoot) {
     return { exported: false, backupFolderName, count: 0 };
   }
@@ -489,7 +498,7 @@ export async function backupFolderToSaf(notes: Note[]): Promise<BackupFolderOutc
           writtenNames.add(entry.name);
         }
       } catch {
-        // Fallback to local sheets and open notes below
+        // Fallback to open notes below
       }
     }
 
@@ -512,7 +521,7 @@ export async function backupFolderToSaf(notes: Note[]): Promise<BackupFolderOutc
     return {
       exported: true,
       backupFolderName,
-      destinationName: destRoot.name || destRoot.uri,
+      destinationName: extractCleanFolderName(destRoot.name || destRoot.uri, 'Backup'),
       count: writtenNames.size,
     };
   } catch {
@@ -537,7 +546,7 @@ export async function exportNoteTxt(note: Note): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
   const fileName = `${base}.txt`;
   const content = serializeBlocksToPlainText(note.blocks, false);
-  const dir = await pickTargetDirectory();
+  const dir = await pickDirectoryForPurpose('txt');
   if (!dir) {
     return false;
   }
@@ -553,7 +562,7 @@ export async function exportNoteMd(note: Note): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
   const fileName = `${base}.md`;
   const content = serializeBlocksToPlainText(note.blocks, true);
-  const dir = await pickTargetDirectory();
+  const dir = await pickDirectoryForPurpose('md');
   if (!dir) {
     return false;
   }
