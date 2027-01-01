@@ -26,6 +26,7 @@ import {
   SheetFileBinding,
   FolderPurpose,
   buildSheetFileName,
+  DEFAULT_FOLDER_SUBPATHS,
   loadFolderPrefs,
   loadFileBindings,
   loadNotes,
@@ -381,26 +382,59 @@ export default function App(): React.ReactElement {
   }, [commitNotesChange, persistUiStateNow]);
 
   const runWithFolderChoice = useCallback(
-    async (purpose: FolderPurpose, title: string, fileLabel: string, run: (forcePick: boolean) => Promise<void>) => {
+    async (
+      purpose: FolderPurpose,
+      title: string,
+      fileLabel: string,
+      run: (forcePick: boolean, customSubpath?: string) => Promise<void>
+    ) => {
       const prefs = await loadFolderPrefs();
       const saved = prefs[purpose];
+      let draftSubpath = saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
+      const updateDraft = (value: string) => {
+        draftSubpath = value;
+        setConfirmModal((prev) => ({ ...prev, inputValue: value }));
+      };
       if (!saved) {
-        await run(true);
+        setConfirmModal({
+          visible: true,
+          title,
+          message: `${fileLabel}\nВыберите общую папку (например, Documents). Вложенная папка создастся автоматически.`,
+          inputLabel: "Имя папки (необязательно)",
+          inputValue: draftSubpath,
+          inputPlaceholder: DEFAULT_FOLDER_SUBPATHS[purpose] || "Например, NotesExport",
+          onChangeInput: updateDraft,
+          confirmLabel: "Выбрать папку",
+          cancelLabel: "Отмена",
+          onConfirm: () => {
+            const chosen = draftSubpath;
+            setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
+            void run(true, chosen);
+          },
+          onCancel: () => {
+            setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
+          },
+        });
         return;
       }
       setConfirmModal({
         visible: true,
         title,
         message: `${fileLabel}\nПапка: ${saved.name}`,
+        inputLabel: "Папка при выборе нового места",
+        inputValue: draftSubpath,
+        inputPlaceholder: DEFAULT_FOLDER_SUBPATHS[purpose] || "Имя папки",
+        onChangeInput: updateDraft,
         confirmLabel: "Сохранить сюда",
         cancelLabel: "Выбрать другую",
         onConfirm: () => {
-          setConfirmModal((prev) => ({ ...prev, visible: false }));
+          setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
           void run(false);
         },
         onCancel: () => {
-          setConfirmModal((prev) => ({ ...prev, visible: false }));
-          void run(true);
+          const chosen = draftSubpath;
+          setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
+          void run(true, chosen);
         },
       });
     },
@@ -412,9 +446,9 @@ export default function App(): React.ReactElement {
       return;
     }
     const fileName = buildSheetFileName(currentNote);
-    await runWithFolderChoice("save", "Save", fileName, async (forcePick) => {
+    await runWithFolderChoice("save", "Save", fileName, async (forcePick, customSubpath) => {
       flushNotesNow(notesRef.current);
-      const outcome = await performSaveSheet(currentNote, forcePick);
+      const outcome = await performSaveSheet(currentNote, forcePick, customSubpath);
       if (!outcome.saved) {
         return;
       }
@@ -676,15 +710,15 @@ export default function App(): React.ReactElement {
       onNewSheet: handleNewSheet,
       onOpenSheets: () => void handleOpenOverview(),
       onSaveSheet: () => void handleSaveSheet(),
-      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runWithFolderChoice("backup", "Backup", "Копия рабочей папки", async (forcePick) => { await performBackupNotes(list, forcePick); }); },
+      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runWithFolderChoice("backup", "Backup", "Копия рабочей папки", async (forcePick, customSubpath) => { await performBackupNotes(list, forcePick, customSubpath); }); },
       onExportTxt: () => {
         if (currentNote) {
-          void runWithFolderChoice("txt", "Export to TXT", buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"), async (forcePick) => { await performExportTxt(currentNote, forcePick); });
+          void runWithFolderChoice("txt", "Export to TXT", buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"), async (forcePick, customSubpath) => { await performExportTxt(currentNote, forcePick, customSubpath); });
         }
       },
       onExportMd: () => {
         if (currentNote) {
-          void runWithFolderChoice("md", "Export to MD", buildSheetFileName(currentNote).replace(/\.json$/i, ".md"), async (forcePick) => { await performExportMd(currentNote, forcePick); });
+          void runWithFolderChoice("md", "Export to MD", buildSheetFileName(currentNote).replace(/\.json$/i, ".md"), async (forcePick, customSubpath) => { await performExportMd(currentNote, forcePick, customSubpath); });
         }
       },
       canUndo: undoStack.length > 0,

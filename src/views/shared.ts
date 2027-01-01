@@ -30,6 +30,10 @@ export interface ConfirmModalState {
   confirmLabel: string;
   cancelLabel: string;
   onConfirm: () => void;
+  inputLabel?: string;
+  inputValue?: string;
+  inputPlaceholder?: string;
+  onChangeInput?: (value: string) => void;
   onCancel: () => void;
 }
 

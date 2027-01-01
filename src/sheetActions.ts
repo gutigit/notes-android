@@ -26,8 +26,8 @@ export interface SheetImportOutcome {
   sheetIndex: SheetIndexItem[];
 }
 
-export async function performSaveSheet(note: Note, forcePick: boolean = false): Promise<SheetSaveOutcome> {
-  const result = await saveSheetFile(note, forcePick);
+export async function performSaveSheet(note: Note, forcePick: boolean = false, customSubpath?: string): Promise<SheetSaveOutcome> {
+  const result = await saveSheetFile(note, forcePick, customSubpath);
   if (!result.exported) {
     return {
       saved: false,
@@ -42,19 +42,19 @@ export async function performSaveSheet(note: Note, forcePick: boolean = false): 
   };
 }
 
-export async function performBackupNotes(notes: Note[], forcePick: boolean = false): Promise<boolean> {
+export async function performBackupNotes(notes: Note[], forcePick: boolean = false, customSubpath?: string): Promise<boolean> {
   if (notes.length === 0) {
     return false;
   }
-  return exportNotesJson(notes, true, forcePick);
+  return exportNotesJson(notes, true, forcePick, customSubpath);
 }
 
-export async function performExportTxt(note: Note, forcePick: boolean = false): Promise<boolean> {
-  return exportNoteTxt(note, forcePick);
+export async function performExportTxt(note: Note, forcePick: boolean = false, customSubpath?: string): Promise<boolean> {
+  return exportNoteTxt(note, forcePick, customSubpath);
 }
 
-export async function performExportMd(note: Note, forcePick: boolean = false): Promise<boolean> {
-  return exportNoteMd(note, forcePick);
+export async function performExportMd(note: Note, forcePick: boolean = false, customSubpath?: string): Promise<boolean> {
+  return exportNoteMd(note, forcePick, customSubpath);
 }
 
 export async function performOpenFromIndex(item: SheetIndexItem): Promise<Note | null> {

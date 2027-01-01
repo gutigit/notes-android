@@ -301,9 +301,17 @@ const FOLDER_PREFS_KEY = 'notes_editor_folder_prefs_v1';
 const FOLDER_PREFS_FILE_NAME = 'folder-prefs.json';
 export type FolderPurpose = 'save' | 'backup' | 'txt' | 'md';
 
+export const DEFAULT_FOLDER_SUBPATHS: Record<FolderPurpose, string> = {
+  save: 'NotesEditor/Sheets',
+  backup: 'NotesEditor/Backups',
+  txt: '',
+  md: '',
+};
+
 export interface FolderPrefEntry {
   uri: string;
   name: string;
+  subpath?: string;
 }
 
 export type FolderPrefsMap = Partial<Record<FolderPurpose, FolderPrefEntry>>;
@@ -320,6 +328,20 @@ export interface BackupFolderOutcome {
   backupFolderName: string;
   destinationName?: string;
   count: number;
+}
+
+export function normalizeFolderSubpath(raw: string | undefined): string {
+  if (!raw) {
+    return '';
+  }
+  return raw
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && part !== '.' && part !== '..')
+    .map((part) => sanitizeFileBaseName(part, ''))
+    .filter((part) => part.length > 0)
+    .join('/');
 }
 
 function extractCleanFolderName(rawName: string | undefined, fallback: string): string {
@@ -348,14 +370,15 @@ function normalizeFolderPrefs(raw: unknown): FolderPrefsMap {
     if (typeof val === 'string' && val.trim()) {
       out[key] = { uri: val.trim(), name: extractCleanFolderName(val.trim(), key) };
     } else if (val && typeof val === 'object') {
-      const entry = val as { uri?: unknown; name?: unknown };
+      const entry = val as { uri?: unknown; name?: unknown; subpath?: unknown };
       if (typeof entry.uri === 'string' && entry.uri.trim()) {
         const uri = entry.uri.trim();
+        const subpath = typeof entry.subpath === 'string' ? normalizeFolderSubpath(entry.subpath) : '';
         const name =
           typeof entry.name === 'string' && entry.name.trim()
             ? entry.name.trim()
-            : extractCleanFolderName(uri, key);
-        out[key] = { uri, name };
+            : extractCleanFolderName(subpath || uri, key);
+        out[key] = subpath ? { uri, name, subpath } : { uri, name };
       }
     }
   }
@@ -383,12 +406,16 @@ export async function loadFolderPrefs(): Promise<FolderPrefsMap> {
   }
 }
 
-export async function saveFolderPref(purpose: FolderPurpose, uri: string, rawName?: string): Promise<FolderPrefEntry> {
+export async function saveFolderPref(
+  purpose: FolderPurpose,
+  uri: string,
+  rawName?: string,
+  rawSubpath?: string
+): Promise<FolderPrefEntry> {
   const prefs = await loadFolderPrefs();
-  const entry: FolderPrefEntry = {
-    uri,
-    name: extractCleanFolderName(rawName || uri, purpose),
-  };
+  const subpath = normalizeFolderSubpath(rawSubpath);
+  const cleanName = extractCleanFolderName(rawName || subpath || uri, purpose);
+  const entry: FolderPrefEntry = subpath ? { uri, name: cleanName, subpath } : { uri, name: cleanName };
   prefs[purpose] = entry;
   const serialized = JSON.stringify(prefs, null, 2);
   try {
@@ -404,13 +431,46 @@ export async function saveFolderPref(purpose: FolderPurpose, uri: string, rawNam
   return entry;
 }
 
+function findOrCreateSubdir(parent: Directory, segment: string): Directory {
+  try {
+    const existing = parent.list().find((entry) => entry instanceof Directory && entry.name === segment);
+    if (existing instanceof Directory) {
+      return existing;
+    }
+  } catch {
+    // Try createDirectory below
+  }
+  return parent.createDirectory(segment);
+}
+
+function ensureNestedDirectory(root: Directory, subpath: string): { dir: Directory; appliedSubpath: string } {
+  const normalized = normalizeFolderSubpath(subpath);
+  if (!normalized) {
+    return { dir: root, appliedSubpath: '' };
+  }
+  const segments = normalized.split('/');
+  let current = root;
+  const applied: string[] = [];
+  for (const seg of segments) {
+    const rootClean = extractCleanFolderName(current.name || current.uri, '');
+    if (applied.length === 0 && rootClean.toLowerCase() === seg.toLowerCase()) {
+      applied.push(seg);
+      continue;
+    }
+    current = findOrCreateSubdir(current, seg);
+    applied.push(seg);
+  }
+  return { dir: current, appliedSubpath: applied.join('/') };
+}
+
 export async function pickDirectoryForPurpose(
   purpose: FolderPurpose,
-  forcePick: boolean = false
+  forcePick: boolean = false,
+  customSubpath?: string
 ): Promise<Directory | null> {
   const prefs = await loadFolderPrefs();
   const saved = prefs[purpose];
-  const savedUri = saved?.uri ?? (purpose === 'save' ? await loadSafFolderUri() : null);
+  const savedUri = saved?.uri ?? null;
 
   if (!forcePick && savedUri) {
     try {
@@ -422,13 +482,24 @@ export async function pickDirectoryForPurpose(
     }
   }
 
+  const effectiveSubpath =
+    customSubpath !== undefined
+      ? normalizeFolderSubpath(customSubpath)
+      : saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
+
   try {
-    const dir = await Directory.pickDirectoryAsync(savedUri ?? undefined);
-    if (!dir || !dir.uri) {
+    const picked = await Directory.pickDirectoryAsync(savedUri ?? undefined);
+    if (!picked || !picked.uri) {
       return null;
     }
-    await saveFolderPref(purpose, dir.uri, dir.name || dir.uri);
-    return dir;
+    const resolved = effectiveSubpath
+      ? ensureNestedDirectory(picked, effectiveSubpath)
+      : { dir: picked, appliedSubpath: '' };
+    const leafName = resolved.appliedSubpath
+      ? resolved.appliedSubpath.split('/').pop() || resolved.dir.name
+      : resolved.dir.name || resolved.dir.uri;
+    await saveFolderPref(purpose, resolved.dir.uri, leafName, resolved.appliedSubpath);
+    return resolved.dir;
   } catch {
     return null;
   }
@@ -483,9 +554,13 @@ export async function readSheetFromIndexItem(item: SheetIndexItem): Promise<Note
   }
 }
 
-export async function saveSheetFile(note: Note, forcePick: boolean = false): Promise<SaveSheetResult> {
+export async function saveSheetFile(
+  note: Note,
+  forcePick: boolean = false,
+  customSubpath?: string
+): Promise<SaveSheetResult> {
   const fileName = buildSheetFileName(note);
-  const targetDir = await pickDirectoryForPurpose('save', forcePick);
+  const targetDir = await pickDirectoryForPurpose('save', forcePick, customSubpath);
   if (!targetDir) {
     return { exported: false, fileName };
   }
@@ -521,28 +596,32 @@ export async function saveSheetFile(note: Note, forcePick: boolean = false): Pro
   };
 }
 
-export async function backupFolderToSaf(notes: Note[], forcePick: boolean = false): Promise<BackupFolderOutcome> {
+export async function backupFolderToSaf(
+  notes: Note[],
+  forcePick: boolean = false,
+  customSubpath?: string
+): Promise<BackupFolderOutcome> {
   const dateTag = formatDateSuffix(Date.now());
   const prefs = await loadFolderPrefs();
-  const sourceUri = prefs.save?.uri ?? (await loadSafFolderUri());
-  let sourceName = 'Notes';
-  if (sourceUri) {
+  const sourceUri = prefs.save?.uri ?? null;
+  let sourceName = prefs.save?.name ? sanitizeFileBaseName(prefs.save.name, 'Sheets') : 'Sheets';
+  if (!prefs.save?.name && sourceUri) {
     try {
       const srcDir = new Directory(sourceUri);
-      sourceName = extractCleanFolderName(srcDir.name || srcDir.uri, 'Notes');
+      sourceName = extractCleanFolderName(srcDir.name || srcDir.uri, 'Sheets');
     } catch {
-      sourceName = extractCleanFolderName(sourceUri, 'Notes');
+      sourceName = extractCleanFolderName(sourceUri, 'Sheets');
     }
   }
 
   const backupFolderName = `${sourceName}-${dateTag}`;
-  const destRoot = await pickDirectoryForPurpose('backup', forcePick);
+  const destRoot = await pickDirectoryForPurpose('backup', forcePick, customSubpath);
   if (!destRoot) {
     return { exported: false, backupFolderName, count: 0 };
   }
 
   try {
-    const targetSubdir = destRoot.createDirectory(backupFolderName);
+    const targetSubdir = findOrCreateSubdir(destRoot, backupFolderName);
     const writtenNames = new Set<string>();
 
     if (sourceUri) {
@@ -589,7 +668,7 @@ export async function backupFolderToSaf(notes: Note[], forcePick: boolean = fals
     return {
       exported: true,
       backupFolderName,
-      destinationName: extractCleanFolderName(destRoot.name || destRoot.uri, 'Backup'),
+      destinationName: extractCleanFolderName(destRoot.name || destRoot.uri, 'Backups'),
       count: writtenNames.size,
     };
   } catch {
@@ -597,24 +676,33 @@ export async function backupFolderToSaf(notes: Note[], forcePick: boolean = fals
   }
 }
 
-export async function exportNotesJson(notes: Note[], isBackup: boolean = false, forcePick: boolean = false): Promise<boolean> {
+export async function exportNotesJson(
+  notes: Note[],
+  isBackup: boolean = false,
+  forcePick: boolean = false,
+  customSubpath?: string
+): Promise<boolean> {
   if (isBackup) {
-    const res = await backupFolderToSaf(notes, forcePick);
+    const res = await backupFolderToSaf(notes, forcePick, customSubpath);
     return res.exported;
   }
   const primaryNote = notes[0];
   if (!primaryNote) {
     return false;
   }
-  const res = await saveSheetFile(primaryNote, forcePick);
+  const res = await saveSheetFile(primaryNote, forcePick, customSubpath);
   return res.exported;
 }
 
-export async function exportNoteTxt(note: Note, forcePick: boolean = false): Promise<boolean> {
+export async function exportNoteTxt(
+  note: Note,
+  forcePick: boolean = false,
+  customSubpath?: string
+): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
   const fileName = `${base}.txt`;
   const content = serializeBlocksToPlainText(note.blocks, false);
-  const dir = await pickDirectoryForPurpose('txt', forcePick);
+  const dir = await pickDirectoryForPurpose('txt', forcePick, customSubpath);
   if (!dir) {
     return false;
   }
@@ -626,11 +714,15 @@ export async function exportNoteTxt(note: Note, forcePick: boolean = false): Pro
   }
 }
 
-export async function exportNoteMd(note: Note, forcePick: boolean = false): Promise<boolean> {
+export async function exportNoteMd(
+  note: Note,
+  forcePick: boolean = false,
+  customSubpath?: string
+): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
   const fileName = `${base}.md`;
   const content = serializeBlocksToPlainText(note.blocks, true);
-  const dir = await pickDirectoryForPurpose('md', forcePick);
+  const dir = await pickDirectoryForPurpose('md', forcePick, customSubpath);
   if (!dir) {
     return false;
   }
@@ -641,6 +733,7 @@ export async function exportNoteMd(note: Note, forcePick: boolean = false): Prom
     return false;
   }
 }
+
 
 export async function importNotesJsonWithFile(): Promise<ImportedNotesPayload | null> {
   try {

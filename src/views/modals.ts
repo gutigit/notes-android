@@ -152,6 +152,31 @@ function renderSimpleDialog(
         },
         h(Text, { style: { color: '#f8fafc', fontSize: 15, fontWeight: '700' } }, state.title),
         h(Text, { style: { color: '#cbd5e1', fontSize: 13 } }, state.message),
+        'onChangeInput' in state && state.onChangeInput
+          ? h(
+              View,
+              { style: { gap: 4 } },
+              state.inputLabel
+                ? h(Text, { style: { color: '#94a3b8', fontSize: 12 } }, state.inputLabel)
+                : null,
+              h(TextInput, {
+                value: state.inputValue ?? '',
+                onChangeText: state.onChangeInput,
+                placeholder: state.inputPlaceholder ?? '',
+                placeholderTextColor: '#64748b',
+                style: {
+                  backgroundColor: '#0b0e14',
+                  color: '#f8fafc',
+                  borderWidth: 1,
+                  borderColor: '#334155',
+                  borderRadius: 4,
+                  paddingHorizontal: 8,
+                  paddingVertical: 6,
+                  fontSize: 13,
+                },
+              })
+            )
+          : null,
         h(
           View,
           { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
