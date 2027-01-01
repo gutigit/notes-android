@@ -552,11 +552,16 @@ export default function App(): React.ReactElement {
       const closeConfirm = () => setConfirmModal((prev) => ({ ...prev, visible: false, onSecondary: undefined }));
       const showStep3 = async () => {
         const prefs = await loadFolderPrefs();
-        const folderDisplay = prefs[purpose]?.name || defaultSubfolder;
+        const savedPref = prefs[purpose];
+        const folderDisplay = savedPref?.name || defaultSubfolder;
+        const pathLine =
+          !savedPref || savedPref.subpath
+            ? `Documents -> NotesEditor -> ${folderDisplay} ->`
+            : `${folderDisplay} ->`;
         setConfirmModal({
           visible: true,
           title: modalTitle,
-          message: [pathHeader, `Documents -> NotesEditor -> ${folderDisplay} ->`, fileLabel].join(String.fromCharCode(10)),
+          message: [pathHeader, pathLine, fileLabel].join(String.fromCharCode(10)),
           secondaryLabel: "Change Folder",
           onSecondary: () => {
             closeConfirm();

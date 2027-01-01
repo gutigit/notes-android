@@ -484,7 +484,9 @@ export async function pickDirectoryForPurpose(
   const effectiveSubpath =
     customSubpath !== undefined
       ? normalizeFolderSubpath(customSubpath)
-      : saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
+      : forcePick
+        ? ''
+        : saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
 
   try {
     const picked = await Directory.pickDirectoryAsync(savedUri ?? undefined);
