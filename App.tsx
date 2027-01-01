@@ -25,6 +25,8 @@ import {
 import {
   SheetFileBinding,
   buildSheetFileName,
+  changeSafFolder,
+  loadSafFolderUri,
   loadFileBindings,
   loadNotes,
   loadSheetIndexCache,
@@ -382,19 +384,38 @@ export default function App(): React.ReactElement {
     if (!currentNote) {
       return;
     }
-    flushNotesNow(notesRef.current);
-    const outcome = await performSaveSheet(currentNote);
-    if (!outcome.saved) {
-      return;
-    }
-    if (outcome.binding) {
-      setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
-    }
-    if (outcome.indexItem) {
-      const nextItem = outcome.indexItem;
-      setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
-    }
-    setDirty(false);
+    const targetName = buildSheetFileName(currentNote);
+    const safUri = await loadSafFolderUri();
+    const whereText = safUri ? `SAF: ${safUri}` : "No SAF folder (will ask folder or save as local)";
+    setConfirmModal({
+      visible: true,
+      title: "Save sheet",
+      message: `File: ${targetName}\nTarget: ${whereText}`,
+      confirmLabel: safUri ? "Save" : "Pick folder & Save",
+      cancelLabel: "Cancel",
+      onCancel: () => setConfirmModal((prev) => ({ ...prev, visible: false })),
+      onConfirm: () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        void (async () => {
+          if (!safUri) {
+            await changeSafFolder();
+          }
+          flushNotesNow(notesRef.current);
+          const outcome = await performSaveSheet(currentNote);
+          if (!outcome.saved) {
+            return;
+          }
+          if (outcome.binding) {
+            setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
+          }
+          if (outcome.indexItem) {
+            const nextItem = outcome.indexItem;
+            setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
+          }
+          setDirty(false);
+        })();
+      },
+    });
   }, [currentNote, flushNotesNow]);
 
   const handleOpenOverview = useCallback(async () => {
@@ -472,16 +493,15 @@ export default function App(): React.ReactElement {
       if (!currentNote) {
         return;
       }
-      const existingHeading = currentNote.blocks.find((b) => b.type === 'heading');
-      if (existingHeading) {
-        updateCurrentNoteBlocks((blocks) => updateBlockText(blocks, existingHeading.id, nextTitle));
-        return;
-      }
-      const heading = createBlock('heading', nextTitle);
-      updateCurrentNoteBlocks((blocks) => [heading, ...blocks], true);
-      setSelectedBlockId(heading.id);
+      const updated = notesRef.current.map((n) =>
+        n.id === currentNote.id ? { ...n, title: nextTitle } : n
+      );
+      notesRef.current = updated;
+      setNotes(updated);
+      setDirty(true);
+      scheduleNotesAutosave(updated);
     },
-    [currentNote, updateCurrentNoteBlocks]
+    [currentNote, scheduleNotesAutosave]
   );
 
   const handleRequestDeleteNote = useCallback(
@@ -636,7 +656,7 @@ export default function App(): React.ReactElement {
 
   return h(
     View,
-    { style: { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0, flex: 1, backgroundColor: '#0b0e14' } },
+    { style: { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0, paddingBottom: Platform.OS === 'android' ? 42 : 0, flex: 1, backgroundColor: '#0b0e14' } },
     h(StatusBar, { barStyle: 'light-content' }),
     renderTopBar({
       openMenu,
@@ -702,14 +722,59 @@ export default function App(): React.ReactElement {
       onRequestDeleteNote: handleRequestDeleteNote,
     }),
     renderNotebookTitle({
-      title: getNoteHeadingText(currentNote),
+      title: typeof currentNote?.title === 'string' ? currentNote.title : '',
       fileName: activeFileName,
       dirty,
       onChangeTitle: handleChangeTitle,
     }),
-    renderStyleMenu({
-      visible: styleMenuVisible,
-      block: selectedBlock,
+    h(
+      ScrollView,
+      {
+        ref: scrollViewRef,
+        style: { flex: 1 },
+        keyboardShouldPersistTaps: 'handled',
+        contentContainerStyle: { paddingBottom: 280 },
+        scrollEventThrottle: 120,
+        onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+          scrollYRef.current = event.nativeEvent.contentOffset.y;
+        },
+      },
+      ...(currentNote?.blocks ?? []).map((block, index) =>
+        h(
+          View,
+          {
+            key: block.id,
+            onLayout: (ev: { nativeEvent: { layout: { y: number } } }) => {
+              blockOffsetsRef.current[block.id] = ev.nativeEvent.layout.y;
+            },
+          },
+          renderBlockRow({
+            block,
+            index,
+            isSelected: block.id === selectedBlockId,
+            viewMode,
+            isSearchMatch: Boolean(searchHitIds[block.id]),
+            onSelect: (blockId) => {
+              setSelectedBlockId(blockId);
+              if (!menuPinned) {
+                setStyleMenuVisible(false);
+              }
+            },
+            onChangeText: (blockId, text) => {
+              updateCurrentNoteBlocks((blocks) => updateBlockText(blocks, blockId, text));
+            },
+            onOpenStyleMenu: (blockId) => {
+              setSelectedBlockId(blockId);
+              setStyleMenuVisible(true);
+            },
+            onInsertAbove: (blockId, kind) => handleInsertRelative(blockId, 'above', kind),
+            onInsertBelow: (blockId, kind) => handleInsertRelative(blockId, 'below', kind),
+            onRequestDeleteBlock: handleRequestDeleteBlock,
+          }),
+          block.id === selectedBlockId && styleMenuVisible
+            ? (    renderStyleMenu({
+      visible: true,
+      block,
       menuPinned,
       colorSlots,
       onTogglePin: () => setMenuPinned((prev) => !prev),
@@ -752,49 +817,8 @@ export default function App(): React.ReactElement {
           true
         );
       },
-    }),
-    h(
-      ScrollView,
-      {
-        ref: scrollViewRef,
-        style: { flex: 1 },
-        scrollEventThrottle: 120,
-        onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
-          scrollYRef.current = event.nativeEvent.contentOffset.y;
-        },
-      },
-      ...(currentNote?.blocks ?? []).map((block, index) =>
-        h(
-          View,
-          {
-            key: block.id,
-            onLayout: (ev: { nativeEvent: { layout: { y: number } } }) => {
-              blockOffsetsRef.current[block.id] = ev.nativeEvent.layout.y;
-            },
-          },
-          renderBlockRow({
-            block,
-            index,
-            isSelected: block.id === selectedBlockId,
-            viewMode,
-            isSearchMatch: Boolean(searchHitIds[block.id]),
-            onSelect: (blockId) => {
-              setSelectedBlockId(blockId);
-              if (!menuPinned) {
-                setStyleMenuVisible(false);
-              }
-            },
-            onChangeText: (blockId, text) => {
-              updateCurrentNoteBlocks((blocks) => updateBlockText(blocks, blockId, text));
-            },
-            onOpenStyleMenu: (blockId) => {
-              setSelectedBlockId(blockId);
-              setStyleMenuVisible(true);
-            },
-            onInsertAbove: (blockId, kind) => handleInsertRelative(blockId, 'above', kind),
-            onInsertBelow: (blockId, kind) => handleInsertRelative(blockId, 'below', kind),
-            onRequestDeleteBlock: handleRequestDeleteBlock,
-          })
+    }))
+            : null
         )
       )
     ),

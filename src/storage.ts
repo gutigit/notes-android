@@ -297,22 +297,52 @@ export async function changeSafFolder(): Promise<string | null> {
   }
 }
 
-async function shareTempTextFile(
-  fileName: string,
-  content: string,
-  mimeType: string
-): Promise<boolean> {
+export interface ExportFileOutcome {
+  exported: boolean;
+  fileName: string;
+  folderName?: string;
+  storageScope?: StorageScope;
+}
+
+export interface BackupFolderOutcome {
+  exported: boolean;
+  backupFolderName: string;
+  destinationName?: string;
+  count: number;
+}
+
+async function pickTargetDirectory(): Promise<Directory | null> {
   try {
-    const file = new File(Paths.cache, fileName);
-    await file.write(content);
-    const canShare = await Sharing.isAvailableAsync();
-    if (canShare) {
-      await Sharing.shareAsync(file.uri, { mimeType });
+    const prevUri = await loadSafFolderUri();
+    const dir = await Directory.pickDirectoryAsync(prevUri ?? undefined);
+    if (!dir || !dir.uri) {
+      return null;
     }
-    return true;
+    await AsyncStorage.setItem(SAF_FOLDER_STORAGE_KEY, JSON.stringify({ uri: dir.uri }));
+    return dir;
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function writeFileInDirectory(
+  dir: Directory,
+  fileName: string,
+  mimeType: string,
+  content: string
+): Promise<File> {
+  try {
+    const existing = dir.list().find((entry) => !(entry instanceof Directory) && entry.name === fileName);
+    if (existing && !(existing instanceof Directory)) {
+      await existing.write(content);
+      return existing;
+    }
+  } catch {
+    // Fallback to createFile below
+  }
+  const created = dir.createFile(fileName, mimeType);
+  await created.write(content);
+  return created;
 }
 
 async function writeSheetToStorage(
@@ -337,9 +367,8 @@ async function writeSheetToStorage(
   if (safUri) {
     try {
       const safDir = new Directory(safUri);
-      const created = safDir.createFile(fileName, 'application/json');
-      await created.write(content);
-      return { fileUri: created.uri, storageScope: 'saf' };
+      const saved = await writeFileInDirectory(safDir, fileName, 'application/json', content);
+      return { fileUri: saved.uri, storageScope: 'saf' };
     } catch {
       // Fallback to local document directory
     }
@@ -414,29 +443,126 @@ export async function saveSheetFile(note: Note): Promise<SaveSheetResult> {
   };
 }
 
+export async function backupFolderToSaf(notes: Note[]): Promise<BackupFolderOutcome> {
+  const dateTag = formatDateSuffix(Date.now());
+  const sourceUri = await loadSafFolderUri();
+  let sourceName = 'Notes';
+  if (sourceUri) {
+    try {
+      const srcDir = new Directory(sourceUri);
+      if (srcDir.name && srcDir.name.trim()) {
+        sourceName = sanitizeFileBaseName(srcDir.name.trim(), 'Notes');
+      }
+    } catch {
+      // Keep default folder name
+    }
+  }
+
+  const backupFolderName = `${sourceName}-${dateTag}`;
+  const destRoot = await pickTargetDirectory();
+  if (!destRoot) {
+    return { exported: false, backupFolderName, count: 0 };
+  }
+
+  try {
+    const targetSubdir = destRoot.createDirectory(backupFolderName);
+    const writtenNames = new Set<string>();
+
+    if (sourceUri) {
+      try {
+        const srcDir = new Directory(sourceUri);
+        for (const entry of srcDir.list()) {
+          if (entry instanceof Directory || !/\.json$/i.test(entry.name)) {
+            continue;
+          }
+          const rawText = await entry.text();
+          const parsed = parseNotesPayload(rawText);
+          if (parsed.length === 0) {
+            continue;
+          }
+          await writeFileInDirectory(
+            targetSubdir,
+            entry.name,
+            'application/json',
+            JSON.stringify(parsed, null, 2)
+          );
+          writtenNames.add(entry.name);
+        }
+      } catch {
+        // Fallback to local sheets and open notes below
+      }
+    }
+
+    if (writtenNames.size === 0) {
+      for (const note of notes) {
+        const fileName = buildSheetFileName(note);
+        if (writtenNames.has(fileName)) {
+          continue;
+        }
+        await writeFileInDirectory(
+          targetSubdir,
+          fileName,
+          'application/json',
+          JSON.stringify([note], null, 2)
+        );
+        writtenNames.add(fileName);
+      }
+    }
+
+    return {
+      exported: true,
+      backupFolderName,
+      destinationName: destRoot.name || destRoot.uri,
+      count: writtenNames.size,
+    };
+  } catch {
+    return { exported: false, backupFolderName, count: 0 };
+  }
+}
+
 export async function exportNotesJson(notes: Note[], isBackup: boolean = false): Promise<boolean> {
+  if (isBackup) {
+    const res = await backupFolderToSaf(notes);
+    return res.exported;
+  }
   const primaryNote = notes[0];
-  const fileName = primaryNote
-    ? isBackup
-      ? buildBackupFileName(primaryNote)
-      : buildSheetFileName(primaryNote)
-    : isBackup
-      ? `notes-backup-${formatDateSuffix(Date.now())}.json`
-      : 'notes.json';
-  const content = JSON.stringify(notes, null, 2);
-  return shareTempTextFile(fileName, content, 'application/json');
+  if (!primaryNote) {
+    return false;
+  }
+  const res = await saveSheetFile(primaryNote);
+  return res.exported;
 }
 
 export async function exportNoteTxt(note: Note): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
+  const fileName = `${base}.txt`;
   const content = serializeBlocksToPlainText(note.blocks, false);
-  return shareTempTextFile(`${base}.txt`, content, 'text/plain');
+  const dir = await pickTargetDirectory();
+  if (!dir) {
+    return false;
+  }
+  try {
+    await writeFileInDirectory(dir, fileName, 'text/plain', content);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function exportNoteMd(note: Note): Promise<boolean> {
   const base = sanitizeFileBaseName(getNoteDisplayTitle(note), `note-${note.id}`);
+  const fileName = `${base}.md`;
   const content = serializeBlocksToPlainText(note.blocks, true);
-  return shareTempTextFile(`${base}.md`, content, 'text/markdown');
+  const dir = await pickTargetDirectory();
+  if (!dir) {
+    return false;
+  }
+  try {
+    await writeFileInDirectory(dir, fileName, 'text/markdown', content);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function importNotesJsonWithFile(): Promise<ImportedNotesPayload | null> {

@@ -79,26 +79,26 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
       ),
       h(
         View,
-        { style: { flexDirection: 'row', gap: 6 } },
+        { style: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } },
         h(
           Pressable,
-          { onPress: () => props.onOpenStyleMenu(block.id) },
-          h(Text, { style: { color: '#93c5fd', fontSize: 11 } }, 'Style')
+          { onPress: () => props.onOpenStyleMenu(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+          h(Text, { style: { color: '#93c5fd', fontSize: 14, fontWeight: '600' } }, 'Style')
         ),
         h(
           Pressable,
-          { onPress: () => props.onInsertBelow(block.id, 'text') },
-          h(Text, { style: { color: '#a7f3d0', fontSize: 11 } }, '+Text')
+          { onPress: () => props.onInsertBelow(block.id, 'text'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+          h(Text, { style: { color: '#a7f3d0', fontSize: 14, fontWeight: '600' } }, '+Text')
         ),
         h(
           Pressable,
-          { onPress: () => props.onInsertAbove(block.id, 'heading') },
-          h(Text, { style: { color: '#fde68a', fontSize: 11 } }, '+Head')
+          { onPress: () => props.onInsertAbove(block.id, 'heading'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+          h(Text, { style: { color: '#fde68a', fontSize: 14, fontWeight: '600' } }, '+Head')
         ),
         h(
           Pressable,
-          { onPress: () => props.onRequestDeleteBlock(block.id) },
-          h(Text, { style: { color: '#fca5a5', fontSize: 11 } }, 'Del')
+          { onPress: () => props.onRequestDeleteBlock(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+          h(Text, { style: { color: '#fca5a5', fontSize: 14, fontWeight: '600' } }, 'Del')
         )
       )
     ),
