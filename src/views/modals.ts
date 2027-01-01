@@ -179,13 +179,14 @@ function renderSimpleDialog(
           : null,
         h(
           View,
-          { style: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-          'onSecondary' in state && state.onSecondary && state.secondaryLabel
+          { style: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+          (state as ConfirmModalState).onSecondary && (state as ConfirmModalState).secondaryLabel
             ? h(
                 Pressable,
                 {
-                  onPress: state.onSecondary,
+                  onPress: (state as ConfirmModalState).onSecondary,
                   style: {
+                    flexShrink: 0,
                     paddingHorizontal: 10,
                     paddingVertical: 6,
                     borderRadius: 4,
@@ -193,7 +194,7 @@ function renderSimpleDialog(
                     borderColor: '#334155',
                   },
                 },
-                h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, state.secondaryLabel)
+                h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, (state as ConfirmModalState).secondaryLabel)
               )
             : h(View),
           h(
