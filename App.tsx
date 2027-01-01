@@ -517,9 +517,9 @@ export default function App(): React.ReactElement {
           },
           onPickRoot: () => {
             void pickAndSaveFolderRoot().then((picked) => {
-              if (!picked) return;
-              activeRoot = picked;
-              stack = [{ name: picked.name, uri: picked.uri }];
+              if (picked.status !== 'ok') return;
+              activeRoot = picked.root;
+              stack = [{ name: picked.root.name, uri: picked.root.uri }];
               err = "";
               syncModal();
             });
@@ -543,22 +543,86 @@ export default function App(): React.ReactElement {
       return;
     }
     const fileName = buildSheetFileName(currentNote);
-    await runWithFolderChoice("save", "Save", fileName, async (forcePick, customSubpath) => {
-      flushNotesNow(notesRef.current);
-      const outcome = await performSaveSheet(currentNote, forcePick, customSubpath);
-      if (!outcome.saved) {
-        return;
+    const closeConfirm = () => setConfirmModal((prev) => ({ ...prev, visible: false }));
+    const showStep3 = () => {
+      setConfirmModal({
+        visible: true,
+        title: "Save",
+        message: ["Save sheet path:", "Documents -> NotesEditor -> Sheets ->", fileName].join(String.fromCharCode(10)),
+        confirmLabel: "Confirm",
+        cancelLabel: "Cancel",
+        onCancel: closeConfirm,
+        onConfirm: () => {
+          closeConfirm();
+          void (async () => {
+            flushNotesNow(notesRef.current);
+            const outcome = await performSaveSheet(currentNote, false);
+            if (!outcome.saved) {
+              return;
+            }
+            if (outcome.binding) {
+              setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
+            }
+            if (outcome.indexItem) {
+              const nextItem = outcome.indexItem;
+              setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
+            }
+            setDirty(false);
+          })();
+        },
+      });
+    };
+    const showStep2 = () => {
+      setConfirmModal({
+        visible: true,
+        title: "Save",
+        message: ["Main app folder for all your files:", "Documents -> NotesEditor"].join(String.fromCharCode(10)),
+        confirmLabel: "Next",
+        cancelLabel: "Cancel",
+        onCancel: closeConfirm,
+        onConfirm: () => {
+          closeConfirm();
+          showStep3();
+        },
+      });
+    };
+    const showStep1 = (extraNote?: string) => {
+      const msgLines = [
+        "Recommended app save folder:",
+        "Documents -> NotesEditor",
+        "Select the Documents folder in the file manager",
+      ];
+      if (extraNote) {
+        msgLines.push(extraNote);
       }
-      if (outcome.binding) {
-        setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
-      }
-      if (outcome.indexItem) {
-        const nextItem = outcome.indexItem;
-        setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
-      }
-      setDirty(false);
-    });
-  }, [currentNote, flushNotesNow, runWithFolderChoice]);
+      setConfirmModal({
+        visible: true,
+        title: "Save",
+        message: msgLines.join(String.fromCharCode(10)),
+        confirmLabel: "Confirm",
+        cancelLabel: "Cancel",
+        onCancel: closeConfirm,
+        onConfirm: () => {
+          closeConfirm();
+          void pickAndSaveFolderRoot().then((res) => {
+            if (res.status === 'ok') {
+              showStep2();
+            } else if (res.status === 'wrong_folder') {
+              showStep1(`Selected: ${res.pickedName}. Please select Documents.`);
+            } else if (res.status === 'error') {
+              showStep1("Could not access Documents. Please try again.");
+            }
+          });
+        },
+      });
+    };
+    const existingRoot = await loadFolderRoot();
+    if (!existingRoot) {
+      showStep1();
+      return;
+    }
+    showStep3();
+  }, [currentNote, flushNotesNow]);
 
   const handleOpenOverview = useCallback(async () => {
     const cached = await loadSheetIndexCache();

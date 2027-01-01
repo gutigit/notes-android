@@ -303,10 +303,16 @@ export type FolderPurpose = 'save' | 'backup' | 'txt' | 'md';
 
 export const DEFAULT_FOLDER_SUBPATHS: Record<FolderPurpose, string> = {
   save: 'NotesEditor/Sheets',
-  backup: 'NotesEditor/Backups',
-  txt: '',
-  md: '',
+  backup: 'NotesEditor/BackUp',
+  txt: 'NotesEditor/MyTXT',
+  md: 'NotesEditor/MyMD',
 };
+
+export type PickDocumentsRootResult =
+  | { status: 'ok'; root: FolderRootEntry }
+  | { status: 'cancelled' }
+  | { status: 'wrong_folder'; pickedName: string }
+  | { status: 'error' };
 
 export interface FolderPrefEntry {
   uri: string;
@@ -878,26 +884,29 @@ export async function loadFolderRoot(): Promise<FolderRootEntry | null> {
   }
 }
 
-export async function pickAndSaveFolderRoot(): Promise<FolderRootEntry | null> {
+export async function pickAndSaveFolderRoot(): Promise<PickDocumentsRootResult> {
   try {
     const picked = await Directory.pickDirectoryAsync();
     if (!picked || !picked.uri) {
-      return null;
+      return { status: 'cancelled' };
     }
-    const cleanName = extractCleanFolderName(picked.name || picked.uri, 'Root');
-    const rootEntry: FolderRootEntry = { uri: picked.uri, name: cleanName };
+    const cleanName = extractCleanFolderName(picked.name || picked.uri, '');
+    if (cleanName.toLowerCase() !== 'documents') {
+      return { status: 'wrong_folder', pickedName: cleanName || 'Unknown' };
+    }
+    const rootEntry: FolderRootEntry = { uri: picked.uri, name: 'Documents' };
     const obj = await readRawFolderPrefsObject();
     obj.root = rootEntry;
     await writeRawFolderPrefsObject(obj);
-    try {
-      ensureNestedDirectory(picked, DEFAULT_FOLDER_SUBPATHS.save);
-      ensureNestedDirectory(picked, DEFAULT_FOLDER_SUBPATHS.backup);
-    } catch {
-      // User can still browse and create folders manually
+    for (const key of ['save', 'backup', 'txt', 'md'] as FolderPurpose[]) {
+      const subpath = DEFAULT_FOLDER_SUBPATHS[key];
+      const resolved = ensureNestedDirectory(picked, subpath);
+      const leafName = subpath.split('/').pop() || resolved.dir.name;
+      await saveFolderPref(key, resolved.dir.uri, leafName, resolved.appliedSubpath);
     }
-    return rootEntry;
+    return { status: 'ok', root: rootEntry };
   } catch {
-    return null;
+    return { status: 'error' };
   }
 }
 
