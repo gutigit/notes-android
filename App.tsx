@@ -27,7 +27,16 @@ import {
   FolderPurpose,
   buildSheetFileName,
   DEFAULT_FOLDER_SUBPATHS,
+  FolderFavorite,
+  SubdirEntry,
+  assignFolderForPurpose,
+  createSubdirectoryIn,
+  listSubdirectories,
+  loadFolderFavorites,
   loadFolderPrefs,
+  loadFolderRoot,
+  pickAndSaveFolderRoot,
+  toggleFolderFavorite,
   loadFileBindings,
   loadNotes,
   loadSheetIndexCache,
@@ -37,12 +46,14 @@ import {
 } from './src/storage';
 import {
   ConfirmModalState,
+  FolderPickerModalState,
   DeleteModalState,
   OpenMenuKind,
   SearchHitView,
   ViewMode,
   renderBottomBar,
   renderConfirmModal,
+  renderFolderPickerModal,
   renderDeleteModal,
   renderNoteStrip,
   renderNotebookTitle,
@@ -381,6 +392,29 @@ export default function App(): React.ReactElement {
     persistUiStateNow();
   }, [commitNotesChange, persistUiStateNow]);
 
+  const [folderPicker, setFolderPicker] = useState<FolderPickerModalState>({
+    visible: false,
+    title: "",
+    fileLabel: "",
+    hasRoot: false,
+    breadcrumb: "",
+    canGoUp: false,
+    isCurrentFavorite: false,
+    favorites: [],
+    subdirs: [],
+    newFolderName: "",
+    errorText: "",
+    onChangeNewFolderName: () => {},
+    onCreateFolder: () => {},
+    onGoUp: () => {},
+    onOpenSubdir: () => {},
+    onSelectFavorite: () => {},
+    onToggleFavorite: () => {},
+    onPickRoot: () => {},
+    onConfirmCurrent: () => {},
+    onCancel: () => {},
+  });
+
   const runWithFolderChoice = useCallback(
     async (
       purpose: FolderPurpose,
@@ -388,55 +422,118 @@ export default function App(): React.ReactElement {
       fileLabel: string,
       run: (forcePick: boolean, customSubpath?: string) => Promise<void>
     ) => {
-      const prefs = await loadFolderPrefs();
+      const [root, prefs, initialFavs] = await Promise.all([
+        loadFolderRoot(),
+        loadFolderPrefs(),
+        loadFolderFavorites(),
+      ]);
       const saved = prefs[purpose];
-      let draftSubpath = saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
-      const updateDraft = (value: string) => {
-        draftSubpath = value;
-        setConfirmModal((prev) => ({ ...prev, inputValue: value }));
-      };
-      if (!saved) {
-        setConfirmModal({
+      let activeRoot = root;
+      let favs: FolderFavorite[] = initialFavs;
+      let stack: SubdirEntry[] = activeRoot ? [{ name: activeRoot.name, uri: activeRoot.uri }] : [];
+      if (activeRoot && saved?.uri && saved.uri !== activeRoot.uri) {
+        stack = [...stack, { name: saved.name, uri: saved.uri }];
+      }
+      let draftName = "";
+      let err = "";
+      const closeModal = () => setFolderPicker((prev) => ({ ...prev, visible: false }));
+      const getSubpath = () => stack.slice(1).map((item) => item.name).join("/");
+      const syncModal = () => {
+        const current = stack[stack.length - 1];
+        let subdirs: SubdirEntry[] = [];
+        if (current) {
+          try {
+            subdirs = listSubdirectories(current.uri);
+          } catch {
+            subdirs = [];
+          }
+        }
+        setFolderPicker({
           visible: true,
           title,
-          message: `${fileLabel}\nВыберите общую папку (например, Documents). Вложенная папка создастся автоматически.`,
-          inputLabel: "Имя папки (необязательно)",
-          inputValue: draftSubpath,
-          inputPlaceholder: DEFAULT_FOLDER_SUBPATHS[purpose] || "Например, NotesExport",
-          onChangeInput: updateDraft,
-          confirmLabel: "Выбрать папку",
-          cancelLabel: "Отмена",
-          onConfirm: () => {
-            const chosen = draftSubpath;
-            setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
-            void run(true, chosen);
+          fileLabel,
+          hasRoot: Boolean(activeRoot && current),
+          breadcrumb: stack.map((s) => s.name).join(" / "),
+          canGoUp: stack.length > 1,
+          isCurrentFavorite: Boolean(current && favs.some((f) => f.uri === current.uri)),
+          favorites: favs,
+          subdirs,
+          newFolderName: draftName,
+          errorText: err,
+          onChangeNewFolderName: (value) => {
+            draftName = value;
+            err = "";
+            syncModal();
           },
-          onCancel: () => {
-            setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
+          onCreateFolder: () => {
+            if (!current) return;
+            try {
+              const created = createSubdirectoryIn(current.uri, draftName);
+              if (!created) {
+                err = "Введите имя папки";
+              } else {
+                draftName = "";
+                err = "";
+                stack = [...stack, created];
+              }
+            } catch {
+              err = "Не удалось создать папку";
+            }
+            syncModal();
           },
+          onGoUp: () => {
+            if (stack.length > 1) {
+              stack = stack.slice(0, -1);
+              err = "";
+              syncModal();
+            }
+          },
+          onOpenSubdir: (entry) => {
+            stack = [...stack, entry];
+            err = "";
+            syncModal();
+          },
+          onSelectFavorite: (fav) => {
+            if (activeRoot && fav.uri === activeRoot.uri) {
+              stack = [{ name: activeRoot.name, uri: activeRoot.uri }];
+            } else {
+              stack = activeRoot
+                ? [{ name: activeRoot.name, uri: activeRoot.uri }, { name: fav.name, uri: fav.uri }]
+                : [{ name: fav.name, uri: fav.uri }];
+            }
+            err = "";
+            syncModal();
+          },
+          onToggleFavorite: () => {
+            if (!current) return;
+            void toggleFolderFavorite({
+              name: current.name,
+              uri: current.uri,
+              subpath: getSubpath() || DEFAULT_FOLDER_SUBPATHS[purpose],
+            }).then((nextFavs) => {
+              favs = nextFavs;
+              syncModal();
+            });
+          },
+          onPickRoot: () => {
+            void pickAndSaveFolderRoot().then((picked) => {
+              if (!picked) return;
+              activeRoot = picked;
+              stack = [{ name: picked.name, uri: picked.uri }];
+              err = "";
+              syncModal();
+            });
+          },
+          onConfirmCurrent: () => {
+            if (!current) return;
+            const sub = getSubpath();
+            closeModal();
+            void assignFolderForPurpose(purpose, current.uri, current.name, sub).then(() => run(false));
+          },
+          onCancel: closeModal,
         });
-        return;
-      }
-      setConfirmModal({
-        visible: true,
-        title,
-        message: `${fileLabel}\nПапка: ${saved.name}`,
-        inputLabel: "Папка при выборе нового места",
-        inputValue: draftSubpath,
-        inputPlaceholder: DEFAULT_FOLDER_SUBPATHS[purpose] || "Имя папки",
-        onChangeInput: updateDraft,
-        confirmLabel: "Сохранить сюда",
-        cancelLabel: "Выбрать другую",
-        onConfirm: () => {
-          setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
-          void run(false);
-        },
-        onCancel: () => {
-          const chosen = draftSubpath;
-          setConfirmModal((prev) => ({ ...prev, visible: false, onChangeInput: undefined }));
-          void run(true, chosen);
-        },
-      });
+      };
+      syncModal();
     },
     []
   );
@@ -927,6 +1024,7 @@ export default function App(): React.ReactElement {
       onClose: () => setPaletteVisible(false),
     }),
     renderConfirmModal(confirmModal),
+    renderFolderPickerModal(folderPicker),
     renderDeleteModal(deleteModal)
   );
 }

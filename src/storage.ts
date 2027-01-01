@@ -800,3 +800,186 @@ export async function registerImportedNotes(
   await saveSheetIndexCache(sheetIndex);
   return { bindings, sheetIndex };
 }
+
+export interface FolderRootEntry {
+  uri: string;
+  name: string;
+}
+
+export interface FolderFavorite {
+  id: string;
+  name: string;
+  uri: string;
+  subpath: string;
+}
+
+export interface SubdirEntry {
+  name: string;
+  uri: string;
+}
+
+async function readRawFolderPrefsObject(): Promise<Record<string, unknown>> {
+  try {
+    const prefsFile = new File(Paths.document, FOLDER_PREFS_FILE_NAME);
+    const text = await prefsFile.text();
+    if (text && text.trim()) {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        return parsed as Record<string, unknown>;
+      }
+    }
+  } catch {
+    // Fallback to AsyncStorage below
+  }
+  const raw = await AsyncStorage.getItem(FOLDER_PREFS_KEY);
+  if (!raw) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeRawFolderPrefsObject(obj: Record<string, unknown>): Promise<void> {
+  const serialized = JSON.stringify(obj, null, 2);
+  try {
+    const prefsFile = new File(Paths.document, FOLDER_PREFS_FILE_NAME);
+    await prefsFile.write(serialized);
+  } catch {
+    // Keep AsyncStorage copy
+  }
+  await AsyncStorage.setItem(FOLDER_PREFS_KEY, serialized);
+}
+
+export async function loadFolderRoot(): Promise<FolderRootEntry | null> {
+  const obj = await readRawFolderPrefsObject();
+  const rawRoot = obj.root;
+  if (!rawRoot || typeof rawRoot !== 'object') {
+    return null;
+  }
+  const rec = rawRoot as { uri?: unknown; name?: unknown };
+  if (typeof rec.uri !== 'string' || !rec.uri.trim()) {
+    return null;
+  }
+  const uri = rec.uri.trim();
+  const name =
+    typeof rec.name === 'string' && rec.name.trim()
+      ? rec.name.trim()
+      : extractCleanFolderName(uri, 'Root');
+  try {
+    const dir = new Directory(uri);
+    dir.list();
+    return { uri, name };
+  } catch {
+    return null;
+  }
+}
+
+export async function pickAndSaveFolderRoot(): Promise<FolderRootEntry | null> {
+  try {
+    const picked = await Directory.pickDirectoryAsync();
+    if (!picked || !picked.uri) {
+      return null;
+    }
+    const cleanName = extractCleanFolderName(picked.name || picked.uri, 'Root');
+    const rootEntry: FolderRootEntry = { uri: picked.uri, name: cleanName };
+    const obj = await readRawFolderPrefsObject();
+    obj.root = rootEntry;
+    await writeRawFolderPrefsObject(obj);
+    try {
+      ensureNestedDirectory(picked, DEFAULT_FOLDER_SUBPATHS.save);
+      ensureNestedDirectory(picked, DEFAULT_FOLDER_SUBPATHS.backup);
+    } catch {
+      // User can still browse and create folders manually
+    }
+    return rootEntry;
+  } catch {
+    return null;
+  }
+}
+
+export function listSubdirectories(dirUri: string): SubdirEntry[] {
+  const dir = new Directory(dirUri);
+  const out: SubdirEntry[] = [];
+  for (const entry of dir.list()) {
+    if (entry instanceof Directory) {
+      out.push({
+        name: entry.name || extractCleanFolderName(entry.uri, 'Folder'),
+        uri: entry.uri,
+      });
+    }
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
+}
+
+export function createSubdirectoryIn(parentUri: string, rawName: string): SubdirEntry | null {
+  const clean = sanitizeFileBaseName(rawName, '');
+  if (!clean) {
+    return null;
+  }
+  const parent = new Directory(parentUri);
+  const created = findOrCreateSubdir(parent, clean);
+  return {
+    name: created.name || clean,
+    uri: created.uri,
+  };
+}
+
+export async function loadFolderFavorites(): Promise<FolderFavorite[]> {
+  const obj = await readRawFolderPrefsObject();
+  const rawFavs = obj.favorites;
+  if (!Array.isArray(rawFavs)) {
+    return [];
+  }
+  const out: FolderFavorite[] = [];
+  for (const item of rawFavs) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const rec = item as { id?: unknown; name?: unknown; uri?: unknown; subpath?: unknown };
+    if (typeof rec.uri === 'string' && rec.uri.trim()) {
+      const uri = rec.uri.trim();
+      const subpath = typeof rec.subpath === 'string' ? normalizeFolderSubpath(rec.subpath) : '';
+      const name =
+        typeof rec.name === 'string' && rec.name.trim()
+          ? rec.name.trim()
+          : extractCleanFolderName(subpath || uri, 'Folder');
+      const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : uri;
+      out.push({ id, name, uri, subpath });
+    }
+  }
+  return out;
+}
+
+export async function toggleFolderFavorite(fav: Omit<FolderFavorite, 'id'>): Promise<FolderFavorite[]> {
+  const current = await loadFolderFavorites();
+  const exists = current.some((item) => item.uri === fav.uri);
+  const next = exists
+    ? current.filter((item) => item.uri !== fav.uri)
+    : [
+        {
+          id: fav.uri,
+          name: extractCleanFolderName(fav.name || fav.subpath || fav.uri, 'Folder'),
+          uri: fav.uri,
+          subpath: normalizeFolderSubpath(fav.subpath),
+        },
+        ...current,
+      ];
+  const obj = await readRawFolderPrefsObject();
+  obj.favorites = next;
+  await writeRawFolderPrefsObject(obj);
+  return next;
+}
+
+export async function assignFolderForPurpose(
+  purpose: FolderPurpose,
+  uri: string,
+  name: string,
+  subpath: string
+): Promise<FolderPrefEntry> {
+  return saveFolderPref(purpose, uri, name, subpath);
+}
