@@ -887,13 +887,7 @@ export async function loadFolderRoot(): Promise<FolderRootEntry | null> {
     typeof rec.name === 'string' && rec.name.trim()
       ? rec.name.trim()
       : extractCleanFolderName(uri, 'Root');
-  try {
-    const dir = new Directory(uri);
-    dir.list();
-    return { uri, name };
-  } catch {
-    return null;
-  }
+  return { uri, name };
 }
 
 export async function pickAndSaveFolderRoot(): Promise<PickDocumentsRootResult> {
