@@ -24,7 +24,9 @@ import {
 } from './src/sheetActions';
 import {
   SheetFileBinding,
+  FolderPurpose,
   buildSheetFileName,
+  loadFolderPrefs,
   loadFileBindings,
   loadNotes,
   loadSheetIndexCache,
@@ -378,24 +380,54 @@ export default function App(): React.ReactElement {
     persistUiStateNow();
   }, [commitNotesChange, persistUiStateNow]);
 
+  const runWithFolderChoice = useCallback(
+    async (purpose: FolderPurpose, title: string, fileLabel: string, run: (forcePick: boolean) => Promise<void>) => {
+      const prefs = await loadFolderPrefs();
+      const saved = prefs[purpose];
+      if (!saved) {
+        await run(true);
+        return;
+      }
+      setConfirmModal({
+        visible: true,
+        title,
+        message: `${fileLabel}\nПапка: ${saved.name}`,
+        confirmLabel: "Сохранить сюда",
+        cancelLabel: "Выбрать другую",
+        onConfirm: () => {
+          setConfirmModal((prev) => ({ ...prev, visible: false }));
+          void run(false);
+        },
+        onCancel: () => {
+          setConfirmModal((prev) => ({ ...prev, visible: false }));
+          void run(true);
+        },
+      });
+    },
+    []
+  );
+
   const handleSaveSheet = useCallback(async () => {
     if (!currentNote) {
       return;
     }
-    flushNotesNow(notesRef.current);
-    const outcome = await performSaveSheet(currentNote);
-    if (!outcome.saved) {
-      return;
-    }
-    if (outcome.binding) {
-      setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
-    }
-    if (outcome.indexItem) {
-      const nextItem = outcome.indexItem;
-      setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
-    }
-    setDirty(false);
-  }, [currentNote, flushNotesNow]);
+    const fileName = buildSheetFileName(currentNote);
+    await runWithFolderChoice("save", "Save", fileName, async (forcePick) => {
+      flushNotesNow(notesRef.current);
+      const outcome = await performSaveSheet(currentNote, forcePick);
+      if (!outcome.saved) {
+        return;
+      }
+      if (outcome.binding) {
+        setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
+      }
+      if (outcome.indexItem) {
+        const nextItem = outcome.indexItem;
+        setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
+      }
+      setDirty(false);
+    });
+  }, [currentNote, flushNotesNow, runWithFolderChoice]);
 
   const handleOpenOverview = useCallback(async () => {
     const cached = await loadSheetIndexCache();
@@ -644,15 +676,15 @@ export default function App(): React.ReactElement {
       onNewSheet: handleNewSheet,
       onOpenSheets: () => void handleOpenOverview(),
       onSaveSheet: () => void handleSaveSheet(),
-      onBackupNotes: () => void performBackupNotes(currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current),
+      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runWithFolderChoice("backup", "Backup", "Копия рабочей папки", async (forcePick) => { await performBackupNotes(list, forcePick); }); },
       onExportTxt: () => {
         if (currentNote) {
-          void performExportTxt(currentNote);
+          void runWithFolderChoice("txt", "Export to TXT", buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"), async (forcePick) => { await performExportTxt(currentNote, forcePick); });
         }
       },
       onExportMd: () => {
         if (currentNote) {
-          void performExportMd(currentNote);
+          void runWithFolderChoice("md", "Export to MD", buildSheetFileName(currentNote).replace(/\.json$/i, ".md"), async (forcePick) => { await performExportMd(currentNote, forcePick); });
         }
       },
       canUndo: undoStack.length > 0,

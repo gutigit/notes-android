@@ -26,8 +26,8 @@ export interface SheetImportOutcome {
   sheetIndex: SheetIndexItem[];
 }
 
-export async function performSaveSheet(note: Note): Promise<SheetSaveOutcome> {
-  const result = await saveSheetFile(note);
+export async function performSaveSheet(note: Note, forcePick: boolean = false): Promise<SheetSaveOutcome> {
+  const result = await saveSheetFile(note, forcePick);
   if (!result.exported) {
     return {
       saved: false,
@@ -42,19 +42,19 @@ export async function performSaveSheet(note: Note): Promise<SheetSaveOutcome> {
   };
 }
 
-export async function performBackupNotes(notes: Note[]): Promise<boolean> {
+export async function performBackupNotes(notes: Note[], forcePick: boolean = false): Promise<boolean> {
   if (notes.length === 0) {
     return false;
   }
-  return exportNotesJson(notes, true);
+  return exportNotesJson(notes, true, forcePick);
 }
 
-export async function performExportTxt(note: Note): Promise<boolean> {
-  return exportNoteTxt(note);
+export async function performExportTxt(note: Note, forcePick: boolean = false): Promise<boolean> {
+  return exportNoteTxt(note, forcePick);
 }
 
-export async function performExportMd(note: Note): Promise<boolean> {
-  return exportNoteMd(note);
+export async function performExportMd(note: Note, forcePick: boolean = false): Promise<boolean> {
+  return exportNoteMd(note, forcePick);
 }
 
 export async function performOpenFromIndex(item: SheetIndexItem): Promise<Note | null> {
