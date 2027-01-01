@@ -350,6 +350,23 @@ export function normalizeFolderSubpath(raw: string | undefined): string {
     .join('/');
 }
 
+function extractRelativeFolderPath(rawUri: string | undefined, fallback: string): string {
+  if (!rawUri || !rawUri.trim()) {
+    return normalizeFolderSubpath(fallback);
+  }
+  let decoded = rawUri.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Keep raw text if not URL-encoded
+  }
+  const afterColon = decoded.includes(':') ? decoded.slice(decoded.lastIndexOf(':') + 1) : decoded;
+  if (afterColon.includes('://')) {
+    return normalizeFolderSubpath(fallback);
+  }
+  return normalizeFolderSubpath(afterColon) || normalizeFolderSubpath(fallback);
+}
+
 function extractCleanFolderName(rawName: string | undefined, fallback: string): string {
   if (!rawName || !rawName.trim()) {
     return fallback;
@@ -496,10 +513,10 @@ export async function pickDirectoryForPurpose(
     const resolved = effectiveSubpath
       ? ensureNestedDirectory(picked, effectiveSubpath)
       : { dir: picked, appliedSubpath: '' };
-    const leafName = resolved.appliedSubpath
-      ? resolved.appliedSubpath.split('/').pop() || resolved.dir.name
-      : resolved.dir.name || resolved.dir.uri;
-    await saveFolderPref(purpose, resolved.dir.uri, leafName, resolved.appliedSubpath);
+    const storedSubpath =
+      resolved.appliedSubpath || extractRelativeFolderPath(resolved.dir.uri, resolved.dir.name || purpose);
+    const leafName = storedSubpath.split('/').pop() || resolved.dir.name || purpose;
+    await saveFolderPref(purpose, resolved.dir.uri, leafName, storedSubpath);
     return resolved.dir;
   } catch {
     return null;

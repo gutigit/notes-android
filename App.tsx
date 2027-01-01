@@ -554,10 +554,9 @@ export default function App(): React.ReactElement {
         const prefs = await loadFolderPrefs();
         const savedPref = prefs[purpose];
         const folderDisplay = savedPref?.name || defaultSubfolder;
-        const pathLine =
-          !savedPref || savedPref.subpath
-            ? `Documents -> NotesEditor -> ${folderDisplay} ->`
-            : `${folderDisplay} ->`;
+        const pathLine = savedPref?.subpath
+          ? `${savedPref.subpath.split('/').join(' -> ')} ->`
+          : `Documents -> NotesEditor -> ${folderDisplay} ->`;
         setConfirmModal({
           visible: true,
           title: modalTitle,
