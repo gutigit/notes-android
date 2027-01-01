@@ -179,7 +179,26 @@ function renderSimpleDialog(
           : null,
         h(
           View,
-          { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
+          { style: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+          'onSecondary' in state && state.onSecondary && state.secondaryLabel
+            ? h(
+                Pressable,
+                {
+                  onPress: state.onSecondary,
+                  style: {
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 4,
+                    borderWidth: 1,
+                    borderColor: '#334155',
+                  },
+                },
+                h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, state.secondaryLabel)
+              )
+            : h(View),
+          h(
+            View,
+            { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
           h(
             Pressable,
             { onPress: state.onCancel, style: { paddingHorizontal: 10, paddingVertical: 6 } },
@@ -197,6 +216,7 @@ function renderSimpleDialog(
               },
             },
             h(Text, { style: { color: '#ffffff', fontSize: 13 } }, state.confirmLabel)
+          )
           )
         )
       )

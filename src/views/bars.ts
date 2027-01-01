@@ -220,9 +220,9 @@ export function renderTopBar(props: TopBarProps): React.ReactElement {
           renderMenuButton('New Sheet', runAndClose(props.onNewSheet)),
           renderMenuButton('Open', runAndClose(props.onOpenSheets)),
           renderMenuButton('Save', runAndClose(props.onSaveSheet)),
-          renderMenuButton('Backup', runAndClose(props.onBackupNotes)),
           renderMenuButton('Export to TXT', runAndClose(props.onExportTxt)),
-          renderMenuButton('Export to MD', runAndClose(props.onExportMd))
+          renderMenuButton('Export to MD', runAndClose(props.onExportMd)),
+          renderMenuButton('BackUp', runAndClose(props.onBackupNotes))
         )
       : null,
     props.openMenu === 'edit'

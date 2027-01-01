@@ -418,19 +418,12 @@ export async function saveFolderPref(
   rawName?: string,
   rawSubpath?: string
 ): Promise<FolderPrefEntry> {
-  const prefs = await loadFolderPrefs();
+  const obj = await readRawFolderPrefsObject();
   const subpath = normalizeFolderSubpath(rawSubpath);
   const cleanName = extractCleanFolderName(rawName || subpath || uri, purpose);
   const entry: FolderPrefEntry = subpath ? { uri, name: cleanName, subpath } : { uri, name: cleanName };
-  prefs[purpose] = entry;
-  const serialized = JSON.stringify(prefs, null, 2);
-  try {
-    const prefsFile = new File(Paths.document, FOLDER_PREFS_FILE_NAME);
-    await prefsFile.write(serialized);
-  } catch {
-    // Keep AsyncStorage copy
-  }
-  await AsyncStorage.setItem(FOLDER_PREFS_KEY, serialized);
+  obj[purpose] = entry;
+  await writeRawFolderPrefsObject(obj);
   if (purpose === 'save') {
     await AsyncStorage.setItem(SAF_FOLDER_STORAGE_KEY, JSON.stringify({ uri }));
   }

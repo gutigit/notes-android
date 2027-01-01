@@ -538,91 +538,119 @@ export default function App(): React.ReactElement {
     []
   );
 
+  const runFileCommandFlow = useCallback(
+    async (
+      purpose: FolderPurpose,
+      actionLabel: string,
+      targetLabel: string,
+      pathHeader: string,
+      defaultSubfolder: string,
+      fileLabel: string,
+      execute: (forcePick: boolean) => Promise<void>
+    ) => {
+      const modalTitle = `${actionLabel}: ${targetLabel}`;
+      const closeConfirm = () => setConfirmModal((prev) => ({ ...prev, visible: false, onSecondary: undefined }));
+      const showStep3 = async () => {
+        const prefs = await loadFolderPrefs();
+        const folderDisplay = prefs[purpose]?.name || defaultSubfolder;
+        setConfirmModal({
+          visible: true,
+          title: modalTitle,
+          message: [pathHeader, `Documents -> NotesEditor -> ${folderDisplay} ->`, fileLabel].join(String.fromCharCode(10)),
+          secondaryLabel: "Change Folder",
+          onSecondary: () => {
+            closeConfirm();
+            void execute(true);
+          },
+          confirmLabel: "Confirm",
+          cancelLabel: "Cancel",
+          onCancel: closeConfirm,
+          onConfirm: () => {
+            closeConfirm();
+            void execute(false);
+          },
+        });
+      };
+      const showStep2 = () => {
+        setConfirmModal({
+          visible: true,
+          title: modalTitle,
+          message: ["Main app folder for all your files:", "Documents -> NotesEditor"].join(String.fromCharCode(10)),
+          secondaryLabel: undefined,
+          onSecondary: undefined,
+          confirmLabel: "Next",
+          cancelLabel: "Cancel",
+          onCancel: closeConfirm,
+          onConfirm: () => {
+            closeConfirm();
+            void showStep3();
+          },
+        });
+      };
+      const showStep1 = (extraNote?: string) => {
+        const msgLines = [
+          "Recommended app save folder:",
+          "Documents -> NotesEditor",
+          "Select the Documents folder in the file manager",
+        ];
+        if (extraNote) {
+          msgLines.push(extraNote);
+        }
+        setConfirmModal({
+          visible: true,
+          title: modalTitle,
+          message: msgLines.join(String.fromCharCode(10)),
+          secondaryLabel: undefined,
+          onSecondary: undefined,
+          confirmLabel: "Confirm",
+          cancelLabel: "Cancel",
+          onCancel: closeConfirm,
+          onConfirm: () => {
+            closeConfirm();
+            void pickAndSaveFolderRoot().then((res) => {
+              if (res.status === 'ok') {
+                showStep2();
+              } else if (res.status === 'wrong_folder') {
+                showStep1(`Selected: ${res.pickedName}. Please select Documents.`);
+              } else if (res.status === 'error') {
+                showStep1("Could not access Documents. Please try again.");
+              }
+            });
+          },
+        });
+      };
+      const existingRoot = await loadFolderRoot();
+      if (!existingRoot) {
+        showStep1();
+        return;
+      }
+      await showStep3();
+    },
+    []
+  );
+
   const handleSaveSheet = useCallback(async () => {
     if (!currentNote) {
       return;
     }
     const fileName = buildSheetFileName(currentNote);
-    const closeConfirm = () => setConfirmModal((prev) => ({ ...prev, visible: false }));
-    const showStep3 = () => {
-      setConfirmModal({
-        visible: true,
-        title: "Save",
-        message: ["Save sheet path:", "Documents -> NotesEditor -> Sheets ->", fileName].join(String.fromCharCode(10)),
-        confirmLabel: "Confirm",
-        cancelLabel: "Cancel",
-        onCancel: closeConfirm,
-        onConfirm: () => {
-          closeConfirm();
-          void (async () => {
-            flushNotesNow(notesRef.current);
-            const outcome = await performSaveSheet(currentNote, false);
-            if (!outcome.saved) {
-              return;
-            }
-            if (outcome.binding) {
-              setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
-            }
-            if (outcome.indexItem) {
-              const nextItem = outcome.indexItem;
-              setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
-            }
-            setDirty(false);
-          })();
-        },
-      });
-    };
-    const showStep2 = () => {
-      setConfirmModal({
-        visible: true,
-        title: "Save",
-        message: ["Main app folder for all your files:", "Documents -> NotesEditor"].join(String.fromCharCode(10)),
-        confirmLabel: "Next",
-        cancelLabel: "Cancel",
-        onCancel: closeConfirm,
-        onConfirm: () => {
-          closeConfirm();
-          showStep3();
-        },
-      });
-    };
-    const showStep1 = (extraNote?: string) => {
-      const msgLines = [
-        "Recommended app save folder:",
-        "Documents -> NotesEditor",
-        "Select the Documents folder in the file manager",
-      ];
-      if (extraNote) {
-        msgLines.push(extraNote);
+    const sheetLabel = fileName.replace(/\.json$/i, "");
+    await runFileCommandFlow("save", "Save", sheetLabel, "Save sheet path:", "Sheets", fileName, async (forcePick) => {
+      flushNotesNow(notesRef.current);
+      const outcome = await performSaveSheet(currentNote, forcePick);
+      if (!outcome.saved) {
+        return;
       }
-      setConfirmModal({
-        visible: true,
-        title: "Save",
-        message: msgLines.join(String.fromCharCode(10)),
-        confirmLabel: "Confirm",
-        cancelLabel: "Cancel",
-        onCancel: closeConfirm,
-        onConfirm: () => {
-          closeConfirm();
-          void pickAndSaveFolderRoot().then((res) => {
-            if (res.status === 'ok') {
-              showStep2();
-            } else if (res.status === 'wrong_folder') {
-              showStep1(`Selected: ${res.pickedName}. Please select Documents.`);
-            } else if (res.status === 'error') {
-              showStep1("Could not access Documents. Please try again.");
-            }
-          });
-        },
-      });
-    };
-    const existingRoot = await loadFolderRoot();
-    if (!existingRoot) {
-      showStep1();
-      return;
-    }
-    showStep3();
-  }, [currentNote, flushNotesNow]);
+      if (outcome.binding) {
+        setBindings((prev) => ({ ...prev, [currentNote.id]: outcome.binding as SheetFileBinding }));
+      }
+      if (outcome.indexItem) {
+        const nextItem = outcome.indexItem;
+        setSheetIndex((prev) => [nextItem, ...prev.filter((entry) => entry.noteId !== nextItem.noteId)]);
+      }
+      setDirty(false);
+    });
+  }, [currentNote, flushNotesNow, runFileCommandFlow]);
 
   const handleOpenOverview = useCallback(async () => {
     const cached = await loadSheetIndexCache();
@@ -871,15 +899,15 @@ export default function App(): React.ReactElement {
       onNewSheet: handleNewSheet,
       onOpenSheets: () => void handleOpenOverview(),
       onSaveSheet: () => void handleSaveSheet(),
-      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runWithFolderChoice("backup", "Backup", "Копия рабочей папки", async (forcePick, customSubpath) => { await performBackupNotes(list, forcePick, customSubpath); }); },
+      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runFileCommandFlow("backup", "BackUp", "All sheets", "Backup folder path:", "BackUp", "Sheets-YYYY-MM-DD", async (forcePick) => { await performBackupNotes(list, forcePick); }); },
       onExportTxt: () => {
         if (currentNote) {
-          void runWithFolderChoice("txt", "Export to TXT", buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"), async (forcePick, customSubpath) => { await performExportTxt(currentNote, forcePick, customSubpath); });
+          const txtName = buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"); void runFileCommandFlow("txt", "Export to TXT", txtName.replace(/\.txt$/i, ""), "Export TXT path:", "MyTXT", txtName, async (forcePick) => { await performExportTxt(currentNote, forcePick); });
         }
       },
       onExportMd: () => {
         if (currentNote) {
-          void runWithFolderChoice("md", "Export to MD", buildSheetFileName(currentNote).replace(/\.json$/i, ".md"), async (forcePick, customSubpath) => { await performExportMd(currentNote, forcePick, customSubpath); });
+          const mdName = buildSheetFileName(currentNote).replace(/\.json$/i, ".md"); void runFileCommandFlow("md", "Export to MD", mdName.replace(/\.md$/i, ""), "Export MD path:", "MyMD", mdName, async (forcePick) => { await performExportMd(currentNote, forcePick); });
         }
       },
       canUndo: undoStack.length > 0,
