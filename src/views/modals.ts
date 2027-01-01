@@ -177,29 +177,26 @@ function renderSimpleDialog(
               })
             )
           : null,
+        (state as ConfirmModalState).onSecondary && (state as ConfirmModalState).secondaryLabel
+          ? h(
+              Pressable,
+              {
+                onPress: (state as ConfirmModalState).onSecondary,
+                style: {
+                  alignSelf: 'flex-start',
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 4,
+                  borderWidth: 1,
+                  borderColor: '#334155',
+                },
+              },
+              h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, (state as ConfirmModalState).secondaryLabel)
+            )
+          : null,
         h(
           View,
-          { style: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-          (state as ConfirmModalState).onSecondary && (state as ConfirmModalState).secondaryLabel
-            ? h(
-                Pressable,
-                {
-                  onPress: (state as ConfirmModalState).onSecondary,
-                  style: {
-                    flexShrink: 0,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 4,
-                    borderWidth: 1,
-                    borderColor: '#334155',
-                  },
-                },
-                h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, (state as ConfirmModalState).secondaryLabel)
-              )
-            : h(View),
-          h(
-            View,
-            { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
+          { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
           h(
             Pressable,
             { onPress: state.onCancel, style: { paddingHorizontal: 10, paddingVertical: 6 } },
@@ -217,7 +214,6 @@ function renderSimpleDialog(
               },
             },
             h(Text, { style: { color: '#ffffff', fontSize: 13 } }, state.confirmLabel)
-          )
           )
         )
       )

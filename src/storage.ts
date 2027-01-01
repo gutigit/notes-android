@@ -529,8 +529,15 @@ async function writeFileInDirectory(
   mimeType: string,
   content: string
 ): Promise<File> {
+  const lowerTarget = fileName.toLowerCase();
+  const baseName = fileName.replace(/\.[^.]+$/, '');
+  const lowerBase = baseName.toLowerCase();
   try {
-    const existing = dir.list().find((entry) => !(entry instanceof Directory) && entry.name === fileName);
+    const existing = dir.list().find((entry) => {
+      if (entry instanceof Directory) return false;
+      const n = (entry.name || '').toLowerCase();
+      return n === lowerTarget || n === lowerBase;
+    });
     if (existing && !(existing instanceof Directory)) {
       await existing.write(content);
       return existing;
@@ -538,7 +545,7 @@ async function writeFileInDirectory(
   } catch {
     // Fallback to createFile below
   }
-  const created = dir.createFile(fileName, mimeType);
+  const created = dir.createFile(baseName || fileName, mimeType);
   await created.write(content);
   return created;
 }
