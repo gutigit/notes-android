@@ -58,26 +58,6 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
         borderColor: isSelected ? '#4f6b95' : '#1f2633',
       },
     },
-    h(
-      View,
-      {
-        style: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 4,
-        },
-      },
-      h(
-        Pressable,
-        { onPress: () => props.onSelect(block.id) },
-        h(
-          Text,
-          { style: { color: '#94a3b8', fontSize: 11 } },
-          `#${props.index + 1} ${block.type}`
-        )
-      )
-    ),
     block.type === 'divider'
       ? h(
           Pressable,
