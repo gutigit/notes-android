@@ -180,11 +180,13 @@ function renderSimpleDialog(
         h(
           View,
           { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
-          h(
-            Pressable,
-            { onPress: () => { const fn = (state as ConfirmModalState).onSecondary; if (fn) fn(); }, style: { paddingHorizontal: 10, paddingVertical: 6 } },
-            h(Text, { style: { color: '#93c5fd', fontSize: 13 } }, 'Change Folder')
-          ),
+          (state as ConfirmModalState).secondaryLabel && (state as ConfirmModalState).onSecondary
+            ? h(
+                Pressable,
+                { onPress: (state as ConfirmModalState).onSecondary, style: { paddingHorizontal: 10, paddingVertical: 6 } },
+                h(Text, { style: { color: '#93c5fd', fontSize: 13 } }, (state as ConfirmModalState).secondaryLabel)
+              )
+            : null,
           h(
             Pressable,
             { onPress: state.onCancel, style: { paddingHorizontal: 10, paddingVertical: 6 } },
