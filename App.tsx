@@ -143,6 +143,7 @@ export default function App(): React.ReactElement {
   const [paletteSlotIndex, setPaletteSlotIndex] = useState<number>(0);
   const [paletteDraftHex, setPaletteDraftHex] = useState<string>('#e5e7eb');
 
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeHitIndex, setActiveHitIndex] = useState<number>(0);
 
@@ -924,6 +925,7 @@ export default function App(): React.ReactElement {
         persistUiStateNow();
       },
       dirty,
+      searchOpen,
       searchQuery,
       searchHitsCount: searchHits.length,
       activeHitIndex: searchHits.length > 0 ? activeHitIndex % searchHits.length : 0,
@@ -938,6 +940,14 @@ export default function App(): React.ReactElement {
         const nextIdx = (activeHitIndex + delta + searchHits.length) % searchHits.length;
         setActiveHitIndex(nextIdx);
         scrollToBlock(searchHits[nextIdx].blockId);
+      },
+      onOpenSearch: () => {
+        setSearchOpen(true);
+      },
+      onCloseSearch: () => {
+        setSearchQuery('');
+        setActiveHitIndex(0);
+        setSearchOpen(false);
       },
       onClearSearch: () => {
         setSearchQuery('');

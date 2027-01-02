@@ -75,11 +75,14 @@ export interface TopBarProps {
   viewMode: ViewMode;
   onSetViewMode: (mode: ViewMode) => void;
   dirty: boolean;
+  searchOpen: boolean;
   searchQuery: string;
   searchHitsCount: number;
   activeHitIndex: number;
   onChangeSearch: (q: string) => void;
   onStepSearchHit: (delta: -1 | 1) => void;
+  onOpenSearch: () => void;
+  onCloseSearch: () => void;
   onClearSearch: () => void;
 }
 

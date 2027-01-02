@@ -120,88 +120,6 @@ export function renderTopBar(props: TopBarProps): React.ReactElement {
         },
         props.dirty ? 'Unsaved' : 'Saved'
       ),
-      h(
-        View,
-        {
-          style: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            marginLeft: 'auto',
-            gap: 6,
-          },
-        },
-        h(TextInput, {
-          value: props.searchQuery,
-          onChangeText: props.onChangeSearch,
-          placeholder: 'Search...',
-          placeholderTextColor: '#6b7280',
-          style: {
-            width: 170,
-            backgroundColor: '#0b0e14',
-            color: '#f3f4f6',
-            borderWidth: 1,
-            borderColor: '#2d3442',
-            borderRadius: 4,
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            fontSize: 12,
-          },
-        }),
-        props.searchQuery.length > 0
-          ? h(
-              Text,
-              { style: { color: '#9ca3af', fontSize: 12 } },
-              props.searchHitsCount > 0
-                ? `${props.activeHitIndex + 1}/${props.searchHitsCount}`
-                : '0/0'
-            )
-          : null,
-        props.searchHitsCount > 0
-          ? h(
-              Pressable,
-              {
-                onPress: () => props.onStepSearchHit(-1),
-                style: {
-                  paddingHorizontal: 6,
-                  paddingVertical: 4,
-                  backgroundColor: '#1a1f29',
-                  borderRadius: 4,
-                },
-              },
-              h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '▲')
-            )
-          : null,
-        props.searchHitsCount > 0
-          ? h(
-              Pressable,
-              {
-                onPress: () => props.onStepSearchHit(1),
-                style: {
-                  paddingHorizontal: 6,
-                  paddingVertical: 4,
-                  backgroundColor: '#1a1f29',
-                  borderRadius: 4,
-                },
-              },
-              h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '▼')
-            )
-          : null,
-        props.searchQuery.length > 0
-          ? h(
-              Pressable,
-              {
-                onPress: props.onClearSearch,
-                style: {
-                  paddingHorizontal: 6,
-                  paddingVertical: 4,
-                  backgroundColor: '#1a1f29',
-                  borderRadius: 4,
-                },
-              },
-              h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '×')
-            )
-          : null
-      )
     ),
     props.openMenu === 'file'
       ? h(
@@ -239,7 +157,91 @@ export function renderTopBar(props: TopBarProps): React.ReactElement {
               borderRadius: 6,
             },
           },
-          renderMenuButton('Undo', runAndClose(props.onUndo), !props.canUndo)
+          renderMenuButton('Undo', runAndClose(props.onUndo), !props.canUndo),
+          renderMenuButton('Search', runAndClose(props.onOpenSearch))
+        )
+      : null,
+    props.searchOpen
+      ? h(
+          View,
+          {
+            style: {
+              flexDirection: 'row',
+              alignItems: 'center',
+              marginTop: 6,
+              gap: 6,
+            },
+          },
+          h(TextInput, {
+            value: props.searchQuery,
+            onChangeText: props.onChangeSearch,
+            autoFocus: true,
+            placeholder: 'Search...',
+            placeholderTextColor: '#6b7280',
+            style: {
+              flex: 1,
+              backgroundColor: '#0b0e14',
+              color: '#f3f4f6',
+              borderWidth: 1,
+              borderColor: '#2d3442',
+              borderRadius: 4,
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              fontSize: 12,
+            },
+          }),
+          props.searchQuery.length > 0
+            ? h(
+                Text,
+                { style: { color: '#9ca3af', fontSize: 12 } },
+                props.searchHitsCount > 0
+                  ? `${props.activeHitIndex + 1}/${props.searchHitsCount}`
+                  : '0/0'
+              )
+            : null,
+          h(
+            Pressable,
+            {
+              disabled: props.searchHitsCount === 0,
+              onPress: () => props.onStepSearchHit(-1),
+              style: {
+                paddingHorizontal: 6,
+                paddingVertical: 4,
+                backgroundColor: '#1a1f29',
+                borderRadius: 4,
+                opacity: props.searchHitsCount === 0 ? 0.4 : 1,
+              },
+            },
+            h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '▲')
+          ),
+          h(
+            Pressable,
+            {
+              disabled: props.searchHitsCount === 0,
+              onPress: () => props.onStepSearchHit(1),
+              style: {
+                paddingHorizontal: 6,
+                paddingVertical: 4,
+                backgroundColor: '#1a1f29',
+                borderRadius: 4,
+                opacity: props.searchHitsCount === 0 ? 0.4 : 1,
+              },
+            },
+            h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '▼')
+          ),
+          h(
+            Pressable,
+            {
+              onPress: props.onCloseSearch,
+              style: {
+                paddingHorizontal: 6,
+                paddingVertical: 4,
+                backgroundColor: '#1a1f29',
+                borderRadius: 4,
+              },
+            },
+            h(Text, { style: { color: '#e5e7eb', fontSize: 12 } }, '×')
+          )
         )
       : null,
     props.openMenu === 'view'
