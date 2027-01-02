@@ -177,29 +177,12 @@ function renderSimpleDialog(
               })
             )
           : null,
-        (state as ConfirmModalState).onSecondary && (state as ConfirmModalState).secondaryLabel
-          ? h(
-              Pressable,
-              {
-                onPress: (state as ConfirmModalState).onSecondary,
-                style: {
-                  alignSelf: 'flex-start',
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 4,
-                  borderWidth: 1,
-                  borderColor: '#334155',
-                },
-              },
-              h(Text, { style: { color: '#93c5fd', fontSize: 12 } }, (state as ConfirmModalState).secondaryLabel)
-            )
-          : null,
         h(
           View,
           { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
           h(
             Pressable,
-            { onPress: () => {}, style: { paddingHorizontal: 10, paddingVertical: 6 } },
+            { onPress: () => { const fn = (state as ConfirmModalState).onSecondary; if (fn) fn(); }, style: { paddingHorizontal: 10, paddingVertical: 6 } },
             h(Text, { style: { color: '#93c5fd', fontSize: 13 } }, 'Change Folder')
           ),
           h(
