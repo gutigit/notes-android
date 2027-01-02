@@ -46,18 +46,20 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
 
   return h(
     View,
-    {
-      key: block.id,
-      style: {
-        marginHorizontal: 12,
-        marginVertical: 4,
-        padding: 8,
-        borderRadius: 6,
-        backgroundColor: props.isSearchMatch ? '#2a2614' : isSelected ? '#171e2b' : '#10141c',
-        borderWidth: 1,
-        borderColor: isSelected ? '#4f6b95' : '#1f2633',
+    { key: block.id },
+    h(
+      View,
+      {
+        style: {
+          marginHorizontal: 12,
+          marginVertical: 4,
+          padding: 8,
+          borderRadius: 6,
+          backgroundColor: props.isSearchMatch ? '#2a2614' : isSelected ? '#171e2b' : '#10141c',
+          borderWidth: 1,
+          borderColor: isSelected ? '#4f6b95' : '#1f2633',
+        },
       },
-    },
     block.type === 'divider'
       ? h(
           Pressable,
@@ -84,11 +86,12 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
             maxHeight: viewMode === 'text6' ? 132 : undefined,
             textAlignVertical: 'top',
           },
-        }),
+        })
+    ),
     isSelected
       ? h(
           View,
-          { style: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 } },
+          { style: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 12, marginTop: 4, marginBottom: 6 } },
           h(
             Pressable,
             { onPress: () => props.onOpenStyleMenu(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
