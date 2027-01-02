@@ -947,6 +947,7 @@ export default function App(): React.ReactElement {
     renderNoteStrip({
       notes,
       selectedNoteId: currentNote?.id ?? '',
+      selectedBlockId,
       dirty,
       onSelectNote: (noteId) => {
         setSelectedNoteId(noteId);
