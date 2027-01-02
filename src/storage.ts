@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 // src/storage.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
@@ -303,7 +304,7 @@ export type FolderPurpose = 'save' | 'backup' | 'txt' | 'md';
 
 export const DEFAULT_FOLDER_SUBPATHS: Record<FolderPurpose, string> = {
   save: 'NotesEditor/Sheets',
-  backup: 'NotesEditor/BackUp',
+  backup: 'NotesEditorBackUp',
   txt: 'NotesEditor/MyTXT',
   md: 'NotesEditor/MyMD',
 };
@@ -479,6 +480,16 @@ function ensureNestedDirectory(root: Directory, subpath: string): { dir: Directo
   return { dir: current, appliedSubpath: applied.join('/') };
 }
 
+function isPathInsideNotesEditor(uri: string, name: string, subpath: string): boolean {
+  const combined = [uri, name, subpath].join('/');
+  let decoded = combined;
+  try {
+    decoded = decodeURIComponent(combined);
+  } catch {}
+  const parts = decoded.split(/[\\/:]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return parts.includes('noteseditor');
+}
+
 export async function pickDirectoryForPurpose(
   purpose: FolderPurpose,
   forcePick: boolean = false,
@@ -505,9 +516,11 @@ export async function pickDirectoryForPurpose(
         ? ''
         : saved?.subpath ?? DEFAULT_FOLDER_SUBPATHS[purpose];
 
+  Alert.alert('DBG pickDir start', `purpose=${purpose}\nforce=${String(forcePick)}\nsavedUri=${savedUri ?? 'none'}`);
   try {
     const picked = await Directory.pickDirectoryAsync(savedUri ?? undefined);
     if (!picked || !picked.uri) {
+      Alert.alert('DBG pickDir', 'picked is null/empty (cancelled)');
       return null;
     }
     const resolved = effectiveSubpath
@@ -515,10 +528,16 @@ export async function pickDirectoryForPurpose(
       : { dir: picked, appliedSubpath: '' };
     const storedSubpath =
       resolved.appliedSubpath || extractRelativeFolderPath(resolved.dir.uri, resolved.dir.name || purpose);
+    Alert.alert('DBG pickDir picked', `uri=${resolved.dir.uri}\nname=${resolved.dir.name || ''}\nsubpath=${storedSubpath}`);
+    if (purpose === 'backup' && isPathInsideNotesEditor(resolved.dir.uri, resolved.dir.name || '', storedSubpath)) {
+      Alert.alert('BackUp folder blocked', 'Choose a folder outside NotesEditor (e.g. Documents -> NotesEditorBackUp).');
+      return null;
+    }
     const leafName = storedSubpath.split('/').pop() || resolved.dir.name || purpose;
     await saveFolderPref(purpose, resolved.dir.uri, leafName, storedSubpath);
     return resolved.dir;
-  } catch {
+  } catch (err) {
+    Alert.alert('DBG pickDir error', String(err));
     return null;
   }
 }

@@ -1,7 +1,7 @@
 // App.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StatusBar, View } from 'react-native';
+import { Platform, ScrollView, StatusBar, View, Alert } from 'react-native';
 import { Block, Note, SheetIndexItem } from './src/model';
 import {
   NewBlockKind,
@@ -556,13 +556,14 @@ export default function App(): React.ReactElement {
         const folderDisplay = savedPref?.name || defaultSubfolder;
         const pathLine = savedPref?.subpath
           ? `${savedPref.subpath.split('/').join(' -> ')} ->`
-          : `Documents -> NotesEditor -> ${folderDisplay} ->`;
+          : purpose === 'backup' ? `Documents -> ${folderDisplay} ->` : `Documents -> NotesEditor -> ${folderDisplay} ->`;
         setConfirmModal({
           visible: true,
           title: modalTitle,
           message: [pathHeader, pathLine, fileLabel].join(String.fromCharCode(10)),
           secondaryLabel: "Change Folder",
           onSecondary: () => {
+            Alert.alert('DBG onSecondary', `purpose=${purpose} action=${actionLabel}`);
             closeConfirm();
             void execute(true);
           },
@@ -903,7 +904,7 @@ export default function App(): React.ReactElement {
       onNewSheet: handleNewSheet,
       onOpenSheets: () => void handleOpenOverview(),
       onSaveSheet: () => void handleSaveSheet(),
-      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runFileCommandFlow("backup", "BackUp", "All sheets", "Backup folder path:", "BackUp", "Sheets-YYYY-MM-DD", async (forcePick) => { await performBackupNotes(list, forcePick); }); },
+      onBackupNotes: () => { const list = currentNote ? [currentNote, ...notesRef.current.filter((n) => n.id !== currentNote.id)] : notesRef.current; void runFileCommandFlow("backup", "BackUp", "All sheets", "Backup folder path:", "NotesEditorBackUp", "Sheets-YYYY-MM-DD", async (forcePick) => { await performBackupNotes(list, forcePick); }); },
       onExportTxt: () => {
         if (currentNote) {
           const txtName = buildSheetFileName(currentNote).replace(/\.json$/i, ".txt"); void runFileCommandFlow("txt", "Export to TXT", txtName.replace(/\.txt$/i, ""), "Export TXT path:", "MyTXT", txtName, async (forcePick) => { await performExportTxt(currentNote, forcePick); });
