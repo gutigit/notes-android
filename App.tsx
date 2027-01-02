@@ -596,7 +596,7 @@ export default function App(): React.ReactElement {
         const msgLines = [
           "Recommended app save folder:",
           "Documents -> NotesEditor",
-          "Select the Documents folder in the file manager",
+          "Important: Select the Documents folder in the file manager!",
         ];
         if (extraNote) {
           msgLines.push(extraNote);

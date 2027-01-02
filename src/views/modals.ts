@@ -151,7 +151,15 @@ function renderSimpleDialog(
           },
         },
         h(Text, { style: { color: '#f8fafc', fontSize: 15, fontWeight: '700' } }, state.title),
-        h(Text, { style: { color: '#cbd5e1', fontSize: 13 } }, state.message),
+        h(
+          View,
+          { style: { gap: 4 } },
+          ...state.message.split('\n').map((line, idx) =>
+            line.startsWith('Important:')
+              ? h(Text, { key: idx, style: { color: '#fde047', fontSize: 14, fontWeight: '700', marginTop: 4 } }, line)
+              : h(Text, { key: idx, style: { color: '#cbd5e1', fontSize: 13 } }, line)
+          )
+        ),
         'onChangeInput' in state && state.onChangeInput
           ? h(
               View,
