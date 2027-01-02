@@ -86,6 +86,7 @@ export interface TopBarProps {
 export interface NoteStripProps {
   notes: Note[];
   selectedNoteId: string;
+  selectedBlockId?: string | null;
   dirty: boolean;
   onSelectNote: (noteId: string) => void;
   onNewSheet: () => void;

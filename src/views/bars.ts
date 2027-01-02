@@ -303,13 +303,33 @@ export function renderNoteStrip(props: NoteStripProps): React.ReactElement {
     },
     ...props.notes.map((note, idx) => {
       const active = note.id === props.selectedNoteId;
-      const firstHeading = note.blocks.find(
-        (b) => b.type === 'heading' && 'text' in b && typeof b.text === 'string' && b.text.trim().length > 0
-      );
-      const rawTitle =
-        firstHeading && 'text' in firstHeading && typeof firstHeading.text === 'string'
-          ? firstHeading.text.trim()
-          : `Sheet ${idx + 1}`;
+      const trimmedTitle =
+        typeof note.title === 'string' && note.title.trim().length > 0
+          ? note.title.trim()
+          : '';
+      const activeIdx =
+        active && props.selectedBlockId
+          ? note.blocks.findIndex((b) => b.id === props.selectedBlockId)
+          : note.blocks.length > 0
+            ? 0
+            : -1;
+      let headingAbove = '';
+      for (let i = activeIdx; i >= 0; i -= 1) {
+        const blk = note.blocks[i];
+        if (blk && blk.type === 'heading' && 'text' in blk && typeof blk.text === 'string' && blk.text.trim().length > 0) {
+          headingAbove = blk.text.trim();
+          break;
+        }
+      }
+      const activeBlock = activeIdx >= 0 ? note.blocks[activeIdx] : undefined;
+      const activeKind = activeBlock
+        ? activeBlock.type === 'heading'
+          ? 'head'
+          : activeBlock.type === 'divider'
+            ? 'Delimiter'
+            : 'text'
+        : '';
+      const rawTitle = trimmedTitle || headingAbove || activeKind || `Sheet ${idx + 1}`;
       const label = active && props.dirty ? `${rawTitle} *` : rawTitle;
       return h(
         View,
