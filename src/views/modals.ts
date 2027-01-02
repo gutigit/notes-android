@@ -199,6 +199,11 @@ function renderSimpleDialog(
           { style: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 } },
           h(
             Pressable,
+            { onPress: () => {}, style: { paddingHorizontal: 10, paddingVertical: 6 } },
+            h(Text, { style: { color: '#93c5fd', fontSize: 13 } }, 'Change Folder')
+          ),
+          h(
+            Pressable,
             { onPress: state.onCancel, style: { paddingHorizontal: 10, paddingVertical: 6 } },
             h(Text, { style: { color: '#94a3b8', fontSize: 13 } }, state.cancelLabel)
           ),
