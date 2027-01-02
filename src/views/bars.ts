@@ -303,33 +303,40 @@ export function renderNoteStrip(props: NoteStripProps): React.ReactElement {
     },
     ...props.notes.map((note, idx) => {
       const active = note.id === props.selectedNoteId;
-      const trimmedTitle =
+      const sheetName =
         typeof note.title === 'string' && note.title.trim().length > 0
           ? note.title.trim()
-          : '';
-      const activeIdx =
-        active && props.selectedBlockId
+          : `Sheet ${idx + 1}`;
+      const parts: string[] = [sheetName];
+      if (active) {
+        const activeIdx = props.selectedBlockId
           ? note.blocks.findIndex((b) => b.id === props.selectedBlockId)
           : note.blocks.length > 0
             ? 0
             : -1;
-      let headingAbove = '';
-      for (let i = activeIdx; i >= 0; i -= 1) {
-        const blk = note.blocks[i];
-        if (blk && blk.type === 'heading' && 'text' in blk && typeof blk.text === 'string' && blk.text.trim().length > 0) {
-          headingAbove = blk.text.trim();
-          break;
+        let headingAbove = '';
+        for (let i = activeIdx; i >= 0; i -= 1) {
+          const blk = note.blocks[i];
+          if (blk && blk.type === 'heading' && 'text' in blk && typeof blk.text === 'string' && blk.text.trim().length > 0) {
+            headingAbove = blk.text.trim();
+            break;
+          }
+        }
+        const activeBlock = activeIdx >= 0 ? note.blocks[activeIdx] : undefined;
+        const activeKind = activeBlock
+          ? activeBlock.type === 'heading'
+            ? 'head'
+            : activeBlock.type === 'divider'
+              ? 'Delimiter'
+              : 'text'
+          : '';
+        if (headingAbove) {
+          parts.push(headingAbove);
+        } else if (activeKind) {
+          parts.push(activeKind);
         }
       }
-      const activeBlock = activeIdx >= 0 ? note.blocks[activeIdx] : undefined;
-      const activeKind = activeBlock
-        ? activeBlock.type === 'heading'
-          ? 'head'
-          : activeBlock.type === 'divider'
-            ? 'Delimiter'
-            : 'text'
-        : '';
-      const rawTitle = trimmedTitle || headingAbove || activeKind || `Sheet ${idx + 1}`;
+      const rawTitle = parts.join(' -> ');
       const label = active && props.dirty ? `${rawTitle} *` : rawTitle;
       return h(
         View,
@@ -355,7 +362,7 @@ export function renderNoteStrip(props: NoteStripProps): React.ReactElement {
             Text,
             {
               numberOfLines: 1,
-              style: { color: active ? '#ffffff' : '#cbd5e1', fontSize: 12, maxWidth: 160 },
+              style: { color: active ? '#ffffff' : '#cbd5e1', fontSize: 12 },
             },
             label
           )
