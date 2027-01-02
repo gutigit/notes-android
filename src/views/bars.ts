@@ -323,17 +323,19 @@ export function renderNoteStrip(props: NoteStripProps): React.ReactElement {
           }
         }
         const activeBlock = activeIdx >= 0 ? note.blocks[activeIdx] : undefined;
-        const activeKind = activeBlock
-          ? activeBlock.type === 'heading'
-            ? 'head'
-            : activeBlock.type === 'divider'
-              ? 'Delimiter'
-              : 'text'
-          : '';
         if (headingAbove) {
           parts.push(headingAbove);
-        } else if (activeKind) {
-          parts.push(activeKind);
+        }
+        if (activeBlock) {
+          if (activeBlock.type === 'heading') {
+            if (!headingAbove) {
+              parts.push('head');
+            }
+          } else if (activeBlock.type === 'divider') {
+            parts.push('Delimiter');
+          } else {
+            parts.push('Text');
+          }
         }
       }
       const rawTitle = parts.join(' -> ');
