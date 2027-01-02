@@ -76,30 +76,6 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
           { style: { color: '#94a3b8', fontSize: 11 } },
           `#${props.index + 1} ${block.type}`
         )
-      ),
-      h(
-        View,
-        { style: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } },
-        h(
-          Pressable,
-          { onPress: () => props.onOpenStyleMenu(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
-          h(Text, { style: { color: '#93c5fd', fontSize: 14, fontWeight: '600' } }, 'Style')
-        ),
-        h(
-          Pressable,
-          { onPress: () => props.onInsertBelow(block.id, 'text'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
-          h(Text, { style: { color: '#a7f3d0', fontSize: 14, fontWeight: '600' } }, '+Text')
-        ),
-        h(
-          Pressable,
-          { onPress: () => props.onInsertAbove(block.id, 'heading'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
-          h(Text, { style: { color: '#fde68a', fontSize: 14, fontWeight: '600' } }, '+Head')
-        ),
-        h(
-          Pressable,
-          { onPress: () => props.onRequestDeleteBlock(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
-          h(Text, { style: { color: '#fca5a5', fontSize: 14, fontWeight: '600' } }, 'Del')
-        )
       )
     ),
     block.type === 'divider'
@@ -128,7 +104,33 @@ export function renderBlockRow(props: BlockRowProps): React.ReactElement {
             maxHeight: viewMode === 'text6' ? 132 : undefined,
             textAlignVertical: 'top',
           },
-        })
+        }),
+    isSelected
+      ? h(
+          View,
+          { style: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 } },
+          h(
+            Pressable,
+            { onPress: () => props.onOpenStyleMenu(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+            h(Text, { style: { color: '#93c5fd', fontSize: 14, fontWeight: '600' } }, 'Style')
+          ),
+          h(
+            Pressable,
+            { onPress: () => props.onInsertBelow(block.id, 'text'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+            h(Text, { style: { color: '#a7f3d0', fontSize: 14, fontWeight: '600' } }, '+Text')
+          ),
+          h(
+            Pressable,
+            { onPress: () => props.onInsertAbove(block.id, 'heading'), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+            h(Text, { style: { color: '#fde68a', fontSize: 14, fontWeight: '600' } }, '+Head')
+          ),
+          h(
+            Pressable,
+            { onPress: () => props.onRequestDeleteBlock(block.id), style: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#1e293b' } },
+            h(Text, { style: { color: '#fca5a5', fontSize: 14, fontWeight: '600' } }, 'Del')
+          )
+        )
+      : null
   );
 }
 
